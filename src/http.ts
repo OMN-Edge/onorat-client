@@ -1,4 +1,4 @@
-import type { BillingDetails, ChangeOutcome, ChangePreview, CheckoutInput, CheckoutPreview, Company, Customer, Invoice, InvoiceLanguage, Page, PortalAction, PriceList, RetryOutcome, WithdrawalStanding } from './types.js';
+import type { BillingDetails, ChangeOutcome, ChangePreview, CheckoutInput, CheckoutPreview, Company, ConnectedSeller, Customer, Invoice, InvoiceLanguage, Page, PortalAction, PriceList, RetryOutcome, WithdrawalStanding } from './types.js';
 
 /** A call Onorat refused: its status and its answer (`error` says why in words, `code` is a fixed word an app can decide by, where there is one). */
 export class BillingError extends Error {
@@ -7,6 +7,9 @@ export class BillingError extends Error {
     this.name = 'BillingError';
   }
 }
+
+/** The header that names the connected seller a platform's call is for. */
+export const SELLER_HEADER = 'Onorat-Seller';
 
 /** A payment link as `POST /v1/links` answers it: where the buyer pays, what is asked, and whether it was paid. */
 export interface PaymentLink {
@@ -59,6 +62,23 @@ export interface OnoratApi {
   revokeGrant(ref: string): Promise<void>;
   /** `POST /v1/links`: a payment link of the app's legal entity. `amount` is what the buyer pays for one, tax included, as text ("500", "1 240,50"). */
   createLink(input: { title: string; amount: string; currency?: string; quantity?: number }): Promise<PaymentLink>;
+  /**
+   * `POST /v1/sellers/connect`, for a platform (an app that sells for other businesses): where to send a seller's owner to approve it. `reference` is the platform's own id of
+   * the seller, `name` how the page calls it, `return_url` where the owner comes back to: with `onorat=connected` and a `code`
+   * to give to `confirmSeller`, or with `onorat=cancelled`.
+   */
+  connectSeller(input: { reference: string; name: string; return_url: string }): Promise<{ url: string; expires_at: string }>;
+  /**
+   * `POST /v1/sellers/confirm`: connects the seller that approved, by the `code` its owner came back with (ten minutes). `reference` is the seller signed in on your site now, never
+   * one read from the address: that is what keeps a forwarded address from connecting somebody else's business.
+   */
+  confirmSeller(input: { reference: string; code: string }): Promise<ConnectedSeller>;
+  /** `GET /v1/sellers`: the sellers connected to this platform, the newest first; with `reference`, only the one asked for by it. */
+  sellers(options?: { reference?: string }): Promise<{ sellers: ConnectedSeller[] }>;
+  /** `GET /v1/sellers/:seller`: one of them, whether it can be paid and what it still lacks. */
+  connectedSeller(seller: string): Promise<ConnectedSeller>;
+  /** `DELETE /v1/sellers/:seller`: ends the connection. */
+  disconnectSeller(seller: string): Promise<void>;
 }
 
 export interface OnoratApiOptions {
@@ -66,6 +86,11 @@ export interface OnoratApiOptions {
   url: string;
   /** The app's key, `qk_live_…` or `qk_test_…`: the side it works on. Kept by the app's server, never sent to a browser. */
   key: string;
+  /**
+   * A connected seller (`sel_…`) every call is made for, on a platform: its customers, its links and its invoices, as this app sells them. The calls about the platform's own sellers
+   * (`sellers`, `connectSeller`…) are the platform's whichever is named here.
+   */
+  seller?: string;
   /** How long a call may take before it is given up; ten seconds where not said. */
   timeoutMs?: number;
   /** In place of the platform's `fetch`, for a test. */
@@ -81,7 +106,7 @@ export function onoratApi(options: OnoratApiOptions): OnoratApi {
   async function send(method: string, path: string, body?: unknown): Promise<Response> {
     const answer = await call(base + path, {
       method, redirect: 'follow', signal: AbortSignal.timeout(options.timeoutMs ?? 10_000),
-      headers: { authorization: `Bearer ${options.key}`, accept: 'application/json', ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+      headers: { authorization: `Bearer ${options.key}`, accept: 'application/json', ...(options.seller ? { [SELLER_HEADER]: options.seller } : {}), ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     if (answer.ok) return answer;
@@ -121,5 +146,10 @@ export function onoratApi(options: OnoratApiOptions): OnoratApi {
     grant: async (ref, input) => { await send('PUT', `${customer(ref)}/grant`, input); },
     revokeGrant: async ref => { await send('DELETE', `${customer(ref)}/grant`); },
     createLink: input => json('POST', '/v1/links', input),
+    connectSeller: input => json('POST', '/v1/sellers/connect', input),
+    confirmSeller: input => json('POST', '/v1/sellers/confirm', input),
+    sellers: o => json('GET', `/v1/sellers${o?.reference ? `?${new URLSearchParams({ reference: o.reference })}` : ''}`),
+    connectedSeller: seller => json('GET', `/v1/sellers/${encodeURIComponent(seller)}`),
+    disconnectSeller: async seller => { await send('DELETE', `/v1/sellers/${encodeURIComponent(seller)}`); },
   };
 }

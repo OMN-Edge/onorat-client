@@ -65,14 +65,30 @@ An event is sent again until it is answered with a 2xx, so answer only once it i
 
 Onorat posts only to an https address the internet can reach. An app on a laptop can ask with `customer(ref, { refresh: true })` instead.
 
+## Sell for other businesses
+
+A platform (a marketplace, a booking site) sells in the name of the businesses on it: each has its own account at Onorat, its own payment provider and its own invoices, and approves the platform once.
+
+```ts
+const onorat = onoratApi({ url, key });
+const { url: approve } = await onorat.connectSeller({ reference: 'shop-7', name: 'Atelier Exemplu', return_url: 'https://platform.example/shops/7' });
+// Send the business's owner to `approve`. They come back with ?onorat=connected&code=…; confirm it for the shop that is signed in on your site:
+const seller = await onorat.confirmSeller({ reference: 'shop-7', code });
+
+const forShop = onoratApi({ url, key, seller: seller.id });
+await forShop.createLink({ title: 'Deposit', amount: '100,00' });
+```
+
+Nothing is connected until the code is confirmed. Take `reference` from your own session, never from the address the owner came back to. An event about a seller's sale names it in `event.seller`.
+
 ## What is in it
 
 | Part | What it does |
 |---|---|
-| `onoratApi({ url, key })` | The calls: `prices`, `seller`, `rate`, `customer`, `details`, `saveDetails`, `checkoutPreview`, `checkout`, `changePreview`, `change`, `retry`, `portal`, `withdrawal`, `requestWithdrawal`, `endSubscription`, `invoices`, `invoicePdf`, `grant`, `revokeGrant`, `createLink` |
+| `onoratApi({ url, key })` | The calls: `prices`, `seller`, `rate`, `customer`, `details`, `saveDetails`, `checkoutPreview`, `checkout`, `changePreview`, `change`, `retry`, `portal`, `withdrawal`, `requestWithdrawal`, `endSubscription`, `invoices`, `invoicePdf`, `grant`, `revokeGrant`, `createLink`, `connectSeller`, `confirmSeller`, `sellers`, `connectedSeller`, `disconnectSeller` |
 | `BillingError` | What a refused call throws |
 | `verifyEvent`, `verifySignature`, `signEvent`, `SIGNATURE_HEADER`, `TOLERANCE_S` | An event's signature |
-| Types | `Customer`, `Subscription`, `Price`, `PriceList`, `Invoice`, `BillingEvent` and the rest of what crosses the wire |
+| Types | `Customer`, `Subscription`, `Price`, `PriceList`, `Invoice`, `ConnectedSeller`, `BillingEvent` and the rest of what crosses the wire |
 
 The guide, the reference of every call and an OpenAPI file are at `/docs` on an Onorat. Amounts are integers in the minor unit of their currency (4900 is 49,00 lei).
 

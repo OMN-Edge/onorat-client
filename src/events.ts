@@ -12,7 +12,11 @@ export type Bought = { kind: 'plan'; plan: string } | { kind: 'addon'; addon: st
 /** What a payment was for, as an invoice's mail says it: a plan bought, a thing bought once, a renewal, or a move to another plan charged now. */
 export type PaymentReason = 'purchase' | 'once' | 'renewal' | 'change';
 
-interface Envelope<T extends string, D> { id: string; type: T; /** When it happened (ISO). */ at: string; data: D }
+interface Envelope<T extends string, D> {
+  id: string; type: T; /** When it happened (ISO). */ at: string; data: D;
+  /** On an event sent to a platform: the connected seller it is about (`sel_…`). Absent on an event about the app's own customers. */
+  seller?: string;
+}
 
 export type BillingEvent =
   /** The customer's subscription is now `subscription`; `changes` says what moved (empty where only a detail did). */
@@ -29,7 +33,11 @@ export type BillingEvent =
       after_withdrawal: boolean;
     }>
   /** The seller decided a withdrawal: paid back this much. */
-  | Envelope<'withdrawal.decided', { customer: string; refunded_minor: number; currency: string }>;
+  | Envelope<'withdrawal.decided', { customer: string; refunded_minor: number; currency: string }>
+  /** To a platform: a connected seller that could not be paid can be now (its details are saved and a payment provider is connected). */
+  | Envelope<'seller.ready', { reference: string }>
+  /** To a platform: the seller stopped it. Calls that name the seller are refused from then on. */
+  | Envelope<'seller.disconnected', { reference: string }>;
 
 export type EventType = BillingEvent['type'];
 

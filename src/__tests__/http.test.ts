@@ -59,6 +59,27 @@ describe('the app API over HTTP', () => {
     for (const url of ['https://onorat.example.test', 'http://localhost:4100', 'http://127.0.0.1:4100/']) expect(() => onoratApi({ url, key: KEY }), url).not.toThrow();
   });
 
+  it('asks for sellers with their references escaped, and names a connected seller in every call made for one', async () => {
+    const seen: Array<{ call: string; seller: string | undefined; body: string | undefined }> = [];
+    const of = (seller?: string) => onoratApi({
+      url: 'https://onorat.example.test', key: KEY, ...(seller ? { seller } : {}),
+      fetch: async (input, init) => {
+        seen.push({ call: `${init?.method} ${String(input).replace('https://onorat.example.test', '')}`, seller: (init?.headers as Record<string, string>)['Onorat-Seller'], body: init?.body as string | undefined });
+        return init?.method === 'DELETE' ? new Response(null, { status: 204 }) : new Response('{}');
+      },
+    });
+    await of().connectSeller({ reference: 'cabinet/7', name: 'Cabinet Exemplu', return_url: 'https://platform.example.test/back' });
+    await of().confirmSeller({ reference: 'cabinet/7', code: 'c-1' });
+    await of().sellers();
+    await of().sellers({ reference: 'cabinet/7 b' });
+    await of().connectedSeller('sel_1');
+    expect(await of().disconnectSeller('sel_1')).toBeUndefined();
+    await of('sel_1').createLink({ title: 'Avans', amount: '100' });
+    expect(seen.map(x => x.call)).toEqual(['POST /v1/sellers/connect', 'POST /v1/sellers/confirm', 'GET /v1/sellers', 'GET /v1/sellers?reference=cabinet%2F7+b', 'GET /v1/sellers/sel_1', 'DELETE /v1/sellers/sel_1', 'POST /v1/links']);
+    expect(seen.map(x => x.seller)).toEqual([undefined, undefined, undefined, undefined, undefined, undefined, 'sel_1']);
+    expect(JSON.parse(seen[0]!.body!)).toEqual({ reference: 'cabinet/7', name: 'Cabinet Exemplu', return_url: 'https://platform.example.test/back' });
+  });
+
   it('imports nothing but Node’s built-ins and its own files', () => {
     const src = fileURLToPath(new URL('..', import.meta.url));
     const files = readdirSync(src).filter(f => f.endsWith('.ts'));
