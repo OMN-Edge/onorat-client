@@ -1,0 +1,125 @@
+import type { BillingDetails, ChangeOutcome, ChangePreview, CheckoutInput, CheckoutPreview, Company, Customer, Invoice, InvoiceLanguage, Page, PortalAction, PriceList, RetryOutcome, WithdrawalStanding } from './types.js';
+
+/** A call Onorat refused: its status and its answer (`error` says why in words, `code` is a fixed word an app can decide by, where there is one). */
+export class BillingError extends Error {
+  constructor(readonly status: number, readonly body: { error: string; code?: string; [key: string]: unknown }) {
+    super(body.error);
+    this.name = 'BillingError';
+  }
+}
+
+/** A payment link as `POST /v1/links` answers it: where the buyer pays, what is asked, and whether it was paid. */
+export interface PaymentLink {
+  id: string; url: string; title: string; currency: string; amount_minor: number; state: 'open' | 'paid' | 'closed'; created_at: string;
+  lines: Array<Record<string, unknown>>;
+}
+
+/**
+ * Onorat's app API over HTTP (its reference is at `/docs/reference` on an Onorat, with an OpenAPI file at `/docs/openapi.json`): one method for each call an app makes with its key, and nothing the service has no route for. Every call
+ * carries the key; a refusal is a `BillingError` with Onorat's status and body; a call that gets no answer in time throws what the network threw.
+ */
+export interface OnoratApi {
+  /** `GET /v1/prices`: the products on sale with their prices; null where selling is off. */
+  prices(): Promise<PriceList | null>;
+  /** `GET /v1/seller`: who sells, as the invoices name it; null where none is saved. */
+  seller(): Promise<Company | null>;
+  /** `GET /v1/rates/:currency`: lei for one unit of a currency, the National Bank of Romania's latest. */
+  rate(currency: string): Promise<number>;
+  /** `GET /v1/customers/:ref`. `refresh` asks the payment provider for the subscription first. */
+  customer(ref: string, options?: { refresh?: boolean }): Promise<Customer>;
+  /** `GET /v1/customers/:ref/details`: the billing details held, or null. */
+  details(ref: string): Promise<BillingDetails | null>;
+  /** `PUT /v1/customers/:ref/details`. */
+  saveDetails(ref: string, input: { details: BillingDetails; email: string; language?: string }): Promise<void>;
+  /** `POST /v1/customers/:ref/checkout/preview`: what the purchase costs now and at its renewal, with a code taken off or said why it cannot be. Nothing is started. */
+  checkoutPreview(ref: string, input: { price: string; code?: string }): Promise<CheckoutPreview>;
+  /** `POST /v1/customers/:ref/checkout`: where to send the person to pay. */
+  checkout(ref: string, input: CheckoutInput): Promise<{ url: string }>;
+  /** `POST /v1/customers/:ref/change/preview`. */
+  changePreview(ref: string, input: { price: string; at: number }): Promise<ChangePreview>;
+  /** `POST /v1/customers/:ref/change`. */
+  change(ref: string, input: { price: string; at: number }): Promise<ChangeOutcome>;
+  /** `POST /v1/customers/:ref/retry`. */
+  retry(ref: string): Promise<RetryOutcome>;
+  /** `POST /v1/customers/:ref/portal`. */
+  portal(ref: string, action: PortalAction): Promise<{ url: string }>;
+  /** `GET /v1/customers/:ref/withdrawal`. */
+  withdrawal(ref: string): Promise<WithdrawalStanding>;
+  /** `POST /v1/customers/:ref/withdrawal`: asks to withdraw from the purchase. */
+  requestWithdrawal(ref: string): Promise<void>;
+  /** `POST /v1/customers/:ref/subscription/end`: whether the subscription an open withdrawal is from was ended now. */
+  endSubscription(ref: string): Promise<boolean>;
+  /** `GET /v1/customers/:ref/invoices`. */
+  invoices(ref: string, page?: Partial<Page>): Promise<{ total: number; invoices: Invoice[] }>;
+  /** `GET /v1/customers/:ref/invoices/:id/pdf`: the PDF's bytes, or null where it is not this customer's. */
+  invoicePdf(ref: string, id: string, written?: { first?: InvoiceLanguage; second?: InvoiceLanguage | 'none' }): Promise<Uint8Array | null>;
+  /** `PUT /v1/customers/:ref/grant`: a plan given without payment, until a day (YYYY-MM-DD). */
+  grant(ref: string, input: { plan: string; until: string }): Promise<void>;
+  /** `DELETE /v1/customers/:ref/grant`. */
+  revokeGrant(ref: string): Promise<void>;
+  /** `POST /v1/links`: a payment link of the app's legal entity. `amount` is what the buyer pays for one, tax included, as text ("500", "1 240,50"). */
+  createLink(input: { title: string; amount: string; currency?: string; quantity?: number }): Promise<PaymentLink>;
+}
+
+export interface OnoratApiOptions {
+  /** Where Onorat is, such as https://onorat.example. */
+  url: string;
+  /** The app's key, `qk_live_…` or `qk_test_…`: the side it works on. Kept by the app's server, never sent to a browser. */
+  key: string;
+  /** How long a call may take before it is given up; ten seconds where not said. */
+  timeoutMs?: number;
+  /** In place of the platform's `fetch`, for a test. */
+  fetch?: typeof fetch;
+}
+
+/** The app API over HTTP, with the platform's `fetch` and nothing else. */
+export function onoratApi(options: OnoratApiOptions): OnoratApi {
+  const base = options.url.replace(/\/+$/, '');
+  if (!/^https:\/\/|^http:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(base)) throw new Error('Onorat’s address must be https (http only for localhost): the key travels with every call');
+  const call = options.fetch ?? fetch;
+  const customer = (ref: string) => `/v1/customers/${encodeURIComponent(ref)}`;
+  async function send(method: string, path: string, body?: unknown): Promise<Response> {
+    const answer = await call(base + path, {
+      method, redirect: 'follow', signal: AbortSignal.timeout(options.timeoutMs ?? 10_000),
+      headers: { authorization: `Bearer ${options.key}`, accept: 'application/json', ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    if (answer.ok) return answer;
+    const text = await answer.text();
+    let said: { error: string; code?: string } | null = null;
+    try { const parsed: unknown = JSON.parse(text); if (parsed && typeof parsed === 'object' && typeof (parsed as { error?: unknown }).error === 'string') said = parsed as { error: string }; } catch { /* not JSON: said below */ }
+    throw new BillingError(answer.status, said ?? { error: text.slice(0, 200) || `Onorat answered ${answer.status}` });
+  }
+  const json = async <T>(method: string, path: string, body?: unknown): Promise<T> => {
+    const answer = await send(method, path, body);
+    return (answer.status === 204 ? null : await answer.json()) as T;
+  };
+  return {
+    prices: () => json('GET', '/v1/prices'),
+    seller: () => json('GET', '/v1/seller'),
+    rate: async currency => (await json<{ rate: number }>('GET', `/v1/rates/${encodeURIComponent(currency)}`)).rate,
+    customer: (ref, o) => json('GET', `${customer(ref)}${o?.refresh ? '?refresh=true' : ''}`),
+    details: ref => json('GET', `${customer(ref)}/details`),
+    saveDetails: async (ref, input) => { await send('PUT', `${customer(ref)}/details`, input); },
+    checkoutPreview: (ref, input) => json('POST', `${customer(ref)}/checkout/preview`, input),
+    checkout: (ref, input) => json('POST', `${customer(ref)}/checkout`, input),
+    changePreview: (ref, input) => json('POST', `${customer(ref)}/change/preview`, input),
+    change: (ref, input) => json('POST', `${customer(ref)}/change`, input),
+    retry: ref => json('POST', `${customer(ref)}/retry`, {}),
+    portal: (ref, action) => json('POST', `${customer(ref)}/portal`, { action }),
+    withdrawal: ref => json('GET', `${customer(ref)}/withdrawal`),
+    requestWithdrawal: async ref => { await send('POST', `${customer(ref)}/withdrawal`, {}); },
+    endSubscription: async ref => (await json<{ ended: boolean }>('POST', `${customer(ref)}/subscription/end`, {})).ended === true,
+    invoices: (ref, page) => json('GET', `${customer(ref)}/invoices?limit=${page?.limit ?? 20}&offset=${page?.offset ?? 0}`),
+    invoicePdf: async (ref, id, written) => {
+      const q = new URLSearchParams({ ...(written?.first ? { language: written.first } : {}), ...(written?.second ? { second: written.second } : {}) }).toString();
+      try { return new Uint8Array(await (await send('GET', `${customer(ref)}/invoices/${encodeURIComponent(id)}/pdf${q ? `?${q}` : ''}`)).arrayBuffer()); } catch (err) {
+        if (err instanceof BillingError && err.status === 404) return null;
+        throw err;
+      }
+    },
+    grant: async (ref, input) => { await send('PUT', `${customer(ref)}/grant`, input); },
+    revokeGrant: async ref => { await send('DELETE', `${customer(ref)}/grant`); },
+    createLink: input => json('POST', '/v1/links', input),
+  };
+}

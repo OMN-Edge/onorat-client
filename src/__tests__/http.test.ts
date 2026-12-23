@@ -1,0 +1,68 @@
+import { readFileSync, readdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { BillingError, onoratApi } from '../index.js';
+
+const KEY = `qk_test_${'x'.repeat(24)}`;
+interface Seen { method: string; url: string; headers: Record<string, string>; body: unknown }
+
+/** An Onorat that answers what it is told to, and keeps what it was asked. Invented data. */
+function onorat(status = 200, answer: unknown = {}) {
+  const seen: Seen[] = [];
+  const api = onoratApi({
+    url: 'https://onorat.example.test/', key: KEY,
+    fetch: async (input, init) => {
+      seen.push({ method: init?.method ?? 'GET', url: String(input), headers: init?.headers as Record<string, string>, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+      return status === 204 ? new Response(null, { status }) : answer instanceof Uint8Array ? new Response(answer.slice().buffer, { status }) : new Response(typeof answer === 'string' ? answer : JSON.stringify(answer), { status });
+    },
+  });
+  return { api, seen };
+}
+
+describe('the app API over HTTP', () => {
+  it('sends each call to its route with the key, a customer’s reference escaped', async () => {
+    const { api, seen } = onorat(200, { url: 'https://pay.example.test/1', rate: 4.97, ended: true });
+    await api.checkout('user/10 42', { price: 'price-1', email: 'ioana@example.test' });
+    await api.customer('user_1042', { refresh: true });
+    await api.invoices('user_1042', { offset: 40 });
+    expect(await api.rate('EUR')).toBe(4.97);
+    expect(await api.endSubscription('user_1042')).toBe(true);
+    expect(seen.map(s => `${s.method} ${s.url.replace('https://onorat.example.test', '')}`)).toEqual([
+      'POST /v1/customers/user%2F10%2042/checkout', 'GET /v1/customers/user_1042?refresh=true', 'GET /v1/customers/user_1042/invoices?limit=20&offset=40', 'GET /v1/rates/EUR', 'POST /v1/customers/user_1042/subscription/end',
+    ]);
+    expect(seen.every(s => s.headers.authorization === `Bearer ${KEY}`)).toBe(true);
+    expect(seen[0]!.body).toEqual({ price: 'price-1', email: 'ioana@example.test' });
+  });
+
+  it('gives a refusal with Onorat’s status, words and code, and says something of an answer that is not JSON', async () => {
+    await expect(onorat(409, { error: 'the billing details are needed first', code: 'billing_details_required' }).api.checkout('u', { price: 'p', email: 'ioana@example.test' }))
+      .rejects.toMatchObject({ name: 'BillingError', status: 409, message: 'the billing details are needed first', body: { code: 'billing_details_required' } });
+    const refused = await onorat(502, '').api.prices().catch((e: unknown) => e);
+    expect(refused).toBeInstanceOf(BillingError);
+    expect((refused as BillingError).body.error).toBe('Onorat answered 502');
+  });
+
+  it('gives an invoice’s bytes, and null for one that is not the customer’s', async () => {
+    const { api, seen } = onorat(200, new Uint8Array([37, 80, 68, 70]));
+    expect(await api.invoicePdf('u', 'inv-1', { first: 'en', second: 'none' })).toEqual(new Uint8Array([37, 80, 68, 70]));
+    expect(seen[0]!.url).toContain('/v1/customers/u/invoices/inv-1/pdf?language=en&second=none');
+    expect(await onorat(404, { error: 'no such invoice' }).api.invoicePdf('u', 'inv-2')).toBeNull();
+    await expect(onorat(500, { error: 'no' }).api.invoicePdf('u', 'inv-2')).rejects.toMatchObject({ status: 500 });
+  });
+
+  it('answers nothing where Onorat answers nothing', async () => {
+    expect(await onorat(204).api.saveDetails('u', { details: { name: 'Ioana Exemplu', country: 'RO', city: 'Cluj-Napoca', address: 'Strada Exemplu 1' }, email: 'ioana@example.test' })).toBeUndefined();
+  });
+
+  it('refuses an address that is not https before the key is sent anywhere, but a laptop’s own', () => {
+    for (const url of ['http://onorat.example.test', 'http://localhost.example.test', 'ftp://localhost']) expect(() => onoratApi({ url, key: KEY }), url).toThrow(/https/);
+    for (const url of ['https://onorat.example.test', 'http://localhost:4100', 'http://127.0.0.1:4100/']) expect(() => onoratApi({ url, key: KEY }), url).not.toThrow();
+  });
+
+  it('imports nothing but Node’s built-ins and its own files', () => {
+    const src = fileURLToPath(new URL('..', import.meta.url));
+    const files = readdirSync(src).filter(f => f.endsWith('.ts'));
+    expect(files.length).toBeGreaterThan(3);
+    for (const f of files) for (const m of readFileSync(`${src}/${f}`, 'utf8').matchAll(/from '([^']+)'/g)) expect(m[1], f).toMatch(/^(\.\/|node:)/);
+  });
+});

@@ -1,0 +1,87 @@
+# onorat-client
+
+What an app installs to sell through Onorat, which takes the payment through the seller's own payment provider, makes the invoice and tells the app what happened. The package has one method for each call of Onorat's app API, the types of what it answers, and the check of an event's signature.
+
+It runs on the app's server, in Node 22 or later, and installs nothing else. It is not for a browser, since the key it carries must stay on the server.
+
+## Install
+
+Each release carries the package as a file, installed from its address:
+
+```
+npm install https://github.com/OMN-Edge/onorat-client/releases/download/v0.1.0/omn-edge-onorat-client-0.1.0.tgz
+```
+
+## Send a buyer to pay
+
+The key is made on the app's page in Onorat. One that starts with `qk_test_` reaches the sandbox, where no real money moves.
+
+```ts
+import { BillingError, onoratApi } from '@omn-edge/onorat-client';
+
+const onorat = onoratApi({ url: process.env.ONORAT_URL!, key: process.env.ONORAT_KEY! });
+
+const list = await onorat.prices();
+const plan = list?.prices.find(p => p.product === 'plus' && p.period === 'month');
+if (!plan) throw new Error('the plan is not on sale');
+
+// `user_1042` is the app's own id for the person. The details are what the invoice needs, saved before the first purchase.
+await onorat.saveDetails('user_1042', {
+  email: 'ioana@example.test',
+  details: { name: 'Ioana Exemplu', country: 'RO', county: 'CJ', city: 'Cluj-Napoca', address: 'Strada Exemplu 1' },
+});
+
+try {
+  const { url } = await onorat.checkout('user_1042', { price: plan.id, email: 'ioana@example.test' });
+  // Send the buyer's browser to `url`.
+} catch (err) {
+  // What Onorat refuses comes with its status, its words (`error`) and, for many, a fixed word to decide by (`code`).
+  if (err instanceof BillingError) console.error(err.status, err.body.code, err.body.error);
+  else throw err;
+}
+```
+
+A call that gets no answer in ten seconds is given up (`timeoutMs` changes that) and throws what the network threw. An address that is not https is refused before the key is sent, except on `localhost`.
+
+## Hear what happened
+
+Onorat posts each event to the address saved on the app's page, signed with the app's signing secret. The signature is over the body exactly as it came, so it is checked before the body is parsed.
+
+```ts
+import { SIGNATURE_HEADER, verifyEvent } from '@omn-edge/onorat-client';
+
+export async function onoratEvents(request: Request): Promise<Response> {
+  const event = verifyEvent(process.env.ONORAT_EVENTS_SECRET!, request.headers.get(SIGNATURE_HEADER), await request.text());
+  if (!event) return new Response(null, { status: 400 });
+  // Onorat may send an event twice: one whose `event.id` was seen before is answered 2xx and applied no more.
+  if (event.type === 'subscription.changed') {
+    // Keep `event.data.subscription` for `event.data.customer`.
+  }
+  return new Response(null, { status: 204 });
+}
+```
+
+An event is sent again until it is answered with a 2xx, so answer only once it is applied. `signEvent` makes the same header, for an app's own tests.
+
+Onorat posts only to an https address the internet can reach. An app on a laptop can ask with `customer(ref, { refresh: true })` instead.
+
+## What is in it
+
+| Part | What it does |
+|---|---|
+| `onoratApi({ url, key })` | The calls: `prices`, `seller`, `rate`, `customer`, `details`, `saveDetails`, `checkoutPreview`, `checkout`, `changePreview`, `change`, `retry`, `portal`, `withdrawal`, `requestWithdrawal`, `endSubscription`, `invoices`, `invoicePdf`, `grant`, `revokeGrant`, `createLink` |
+| `BillingError` | What a refused call throws |
+| `verifyEvent`, `verifySignature`, `signEvent`, `SIGNATURE_HEADER`, `TOLERANCE_S` | An event's signature |
+| Types | `Customer`, `Subscription`, `Price`, `PriceList`, `Invoice`, `BillingEvent` and the rest of what crosses the wire |
+
+The guide, the reference of every call and an OpenAPI file are at `/docs` on an Onorat. Amounts are integers in the minor unit of their currency (4900 is 49,00 lei).
+
+Onorat itself is built and tested on the released package, so a change that would break an app on that release fails there first.
+
+## Develop
+
+`npm install`, then `./scripts/check.sh`: types, tests, and what the package would ship. A release is a tag `v<version>` on `main` that matches `package.json`; the workflow runs the same checks and attaches the package to the release.
+
+## Licence
+
+MIT. Onorat itself is not open source.
