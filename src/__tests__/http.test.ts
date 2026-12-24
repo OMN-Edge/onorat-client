@@ -80,6 +80,17 @@ describe('the app API over HTTP', () => {
     expect(JSON.parse(seen[0]!.body!)).toEqual({ reference: 'cabinet/7', name: 'Cabinet Exemplu', return_url: 'https://platform.example.test/back' });
   });
 
+  it('follows the payment links an app made: found by its own reference, closed, and paid back under a key of the app’s', async () => {
+    const { api, seen } = onorat();
+    await api.links();
+    await api.links({ reference: 'rezervare 1/2', limit: 5 });
+    await api.link('link_1');
+    await api.closeLink('link_1');
+    await api.refundLink('link/1', { key: 'anulare-1', amount: '40' });
+    expect(seen.map(x => `${x.method} ${x.url.replace('https://onorat.example.test', '')}`)).toEqual(['GET /v1/links', 'GET /v1/links?reference=rezervare+1%2F2&limit=5', 'GET /v1/links/link_1', 'POST /v1/links/link_1/close', 'POST /v1/links/link%2F1/refund']);
+    expect(seen[4]!.body).toEqual({ key: 'anulare-1', amount: '40' });
+  });
+
   it('imports nothing but Node’s built-ins and its own files', () => {
     const src = fileURLToPath(new URL('..', import.meta.url));
     const files = readdirSync(src).filter(f => f.endsWith('.ts'));

@@ -32,6 +32,10 @@ export type BillingEvent =
       /** A credit note that follows a withdrawal paid back in the last two days (whose own mail already said so). */
       after_withdrawal: boolean;
     }>
+  /** A payment link this app made was paid. `payment` is Onorat's reference for it. */
+  | Envelope<'link.paid', { link: string; reference: string | null; payment: string; amount_minor: number; currency: string }>
+  /** The payment of a link this app made was paid back, in whole or in part: `refunded_minor` in all so far, of `paid_minor` paid. */
+  | Envelope<'link.refunded', { link: string; reference: string | null; refunded_minor: number; paid_minor: number; currency: string }>
   /** The seller decided a withdrawal: paid back this much. */
   | Envelope<'withdrawal.decided', { customer: string; refunded_minor: number; currency: string }>
   /** To a platform: a connected seller that could not be paid can be now (its details are saved and a payment provider is connected). */

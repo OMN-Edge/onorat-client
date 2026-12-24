@@ -2,7 +2,11 @@
 
 ## 0.2.0
 
-For a platform, an app that sells for other businesses: `connectSeller`, `confirmSeller`, `sellers`, `connectedSeller` and `disconnectSeller`; `onoratApi({ seller })`, which makes every call for one connected seller; the events `seller.ready` and `seller.disconnected`; and `seller` on an event about a connected seller's sale. Nothing an app used before changed.
+For a platform, an app that sells for other businesses: `connectSeller`, `confirmSeller`, `sellers`, `connectedSeller` and `disconnectSeller`; `onoratApi({ seller })`, which makes every call for one connected seller; the events `seller.ready` and `seller.disconnected`; and `seller` on an event about a connected seller's sale.
+
+For any app, the payment links it makes: `createLink` takes a `reference`, a `return_url` and what is known of the `buyer`; `links`, `link`, `closeLink` and `refundLink` follow them (a refund needs a key allowed to pay buyers back, on the app's page at Onorat); and the events `link.paid` and `link.refunded` tell what became of them. An app that already makes links is sent these two events from now on.
+
+Nothing an app used before changed.
 
 ## 0.1.0
 

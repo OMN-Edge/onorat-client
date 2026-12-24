@@ -76,16 +76,19 @@ const { url: approve } = await onorat.connectSeller({ reference: 'shop-7', name:
 const seller = await onorat.confirmSeller({ reference: 'shop-7', code });
 
 const forShop = onoratApi({ url, key, seller: seller.id });
-await forShop.createLink({ title: 'Deposit', amount: '100,00' });
+const link = await forShop.createLink({ title: 'Deposit', amount: '100,00', reference: 'booking-118', return_url: 'https://platform.example/bookings/118' });
+// Later, where the booking is cancelled: the same key is the same refund.
+// The app's key must be allowed to pay buyers back, on its page at Onorat.
+await forShop.refundLink(link.id, { key: 'cancel-118' });
 ```
 
-Nothing is connected until the code is confirmed. Take `reference` from your own session, never from the address the owner came back to. An event about a seller's sale names it in `event.seller`.
+Nothing is connected until the code is confirmed. Take `reference` from your own session, never from the address the owner came back to. An event about a seller's sale names it in `event.seller`; `link.paid` says a link was paid, by your own `reference`.
 
 ## What is in it
 
 | Part | What it does |
 |---|---|
-| `onoratApi({ url, key })` | The calls: `prices`, `seller`, `rate`, `customer`, `details`, `saveDetails`, `checkoutPreview`, `checkout`, `changePreview`, `change`, `retry`, `portal`, `withdrawal`, `requestWithdrawal`, `endSubscription`, `invoices`, `invoicePdf`, `grant`, `revokeGrant`, `createLink`, `connectSeller`, `confirmSeller`, `sellers`, `connectedSeller`, `disconnectSeller` |
+| `onoratApi({ url, key })` | The calls: `prices`, `seller`, `rate`, `customer`, `details`, `saveDetails`, `checkoutPreview`, `checkout`, `changePreview`, `change`, `retry`, `portal`, `withdrawal`, `requestWithdrawal`, `endSubscription`, `invoices`, `invoicePdf`, `grant`, `revokeGrant`, `createLink`, `links`, `link`, `closeLink`, `refundLink`, `connectSeller`, `confirmSeller`, `sellers`, `connectedSeller`, `disconnectSeller` |
 | `BillingError` | What a refused call throws |
 | `verifyEvent`, `verifySignature`, `signEvent`, `SIGNATURE_HEADER`, `TOLERANCE_S` | An event's signature |
 | Types | `Customer`, `Subscription`, `Price`, `PriceList`, `Invoice`, `ConnectedSeller`, `BillingEvent` and the rest of what crosses the wire |
