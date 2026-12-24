@@ -1,4 +1,4 @@
-import type { BillingDetails, ChangeOutcome, ChangePreview, CheckoutInput, CheckoutPreview, Company, Customer, Invoice, InvoiceLanguage, Page, PortalAction, PriceList, RetryOutcome, WithdrawalStanding } from './types.js';
+import type { BillingDetails, ChangeOutcome, ChangePreview, CheckoutInput, CheckoutPreview, Company, ConnectedSeller, Customer, Invoice, InvoiceLanguage, Page, PortalAction, PriceList, RetryOutcome, WithdrawalStanding } from './types.js';
 
 /** A call Onorat refused: its status and its answer (`error` says why in words, `code` is a fixed word an app can decide by, where there is one). */
 export class BillingError extends Error {
@@ -8,10 +8,31 @@ export class BillingError extends Error {
   }
 }
 
-/** A payment link as `POST /v1/links` answers it: where the buyer pays, what is asked, and whether it was paid. */
+/** The header that names the connected seller a platform's call is for. */
+export const SELLER_HEADER = 'Onorat-Seller';
+
+/** A payment link this app made: where the buyer pays, what is asked, whether it was paid (and when), and how much of that was paid back so far. */
 export interface PaymentLink {
   id: string; url: string; title: string; currency: string; amount_minor: number; state: 'open' | 'paid' | 'closed'; created_at: string;
   lines: Array<Record<string, unknown>>;
+  /** The app's own reference, as it gave it. */
+  reference: string | null;
+  paid_at: string | null; refunded_minor: number;
+}
+/** A refund of a link's payment, as `refundLink` answers it. */
+export interface LinkRefund { link: string; key: string; amount_minor: number; currency: string }
+/** What a payment link is made with. */
+export interface NewPaymentLink {
+  title: string;
+  /** What the buyer pays for one, tax included, as text ("500", "1 240,50"). */
+  amount: string;
+  currency?: string; quantity?: number;
+  /** The app's own reference of what is paid for (a booking, an order), given back with the link and its events; two links may share one. */
+  reference?: string;
+  /** Where the buyer goes once they have paid, with `onorat=done` and `link` (the link's id) added. Without it they stay on Onorat's page, with the invoice. */
+  return_url?: string;
+  /** What the app knows of the buyer, to fill in the page's form. Whoever opens the link sees it until the link is paid or closed. */
+  buyer?: { email?: string; details?: Partial<BillingDetails> };
 }
 
 /**
@@ -57,8 +78,36 @@ export interface OnoratApi {
   grant(ref: string, input: { plan: string; until: string }): Promise<void>;
   /** `DELETE /v1/customers/:ref/grant`. */
   revokeGrant(ref: string): Promise<void>;
-  /** `POST /v1/links`: a payment link of the app's legal entity. `amount` is what the buyer pays for one, tax included, as text ("500", "1 240,50"). */
-  createLink(input: { title: string; amount: string; currency?: string; quantity?: number }): Promise<PaymentLink>;
+  /** `POST /v1/links`: a payment link of the app's legal entity. */
+  createLink(input: NewPaymentLink): Promise<PaymentLink>;
+  /** `GET /v1/links`: the links this app made, the newest first; with `reference`, only those made with it (a call whose answer was lost is found again so). */
+  links(options?: { reference?: string } & Partial<Page>): Promise<{ links: PaymentLink[] }>;
+  /** `GET /v1/links/:link`: one of them, as it stands now. */
+  link(link: string): Promise<PaymentLink>;
+  /** `POST /v1/links/:link/close`: its page takes no payment any more. One begun on the payment provider's own page may still go through, and `link.paid` then comes. One closed already is answered as it is; one that is paid is refused (`link_paid`). */
+  closeLink(link: string): Promise<PaymentLink>;
+  /**
+   * `POST /v1/links/:link/refund`: pays back what was paid by a link this app made; all that is left of it without an `amount`. `key` is the app's own id of the refund: asked again
+   * with it, nothing is paid back twice, so a call that got no answer (or `refund_unknown`) is made again as it was. `link.refunded` follows.
+   */
+  refundLink(link: string, input: { key: string; amount?: string }): Promise<LinkRefund>;
+  /**
+   * `POST /v1/sellers/connect`, for a platform (an app that sells for other businesses): where to send a seller's owner to approve it. `reference` is the platform's own id of
+   * the seller, `name` how the page calls it, `return_url` where the owner comes back to: with `onorat=connected` and a `code`
+   * to give to `confirmSeller`, or with `onorat=cancelled`.
+   */
+  connectSeller(input: { reference: string; name: string; return_url: string }): Promise<{ url: string; expires_at: string }>;
+  /**
+   * `POST /v1/sellers/confirm`: connects the seller that approved, by the `code` its owner came back with (ten minutes). `reference` is the seller signed in on your site now, never
+   * one read from the address: that is what keeps a forwarded address from connecting somebody else's business.
+   */
+  confirmSeller(input: { reference: string; code: string }): Promise<ConnectedSeller>;
+  /** `GET /v1/sellers`: the sellers connected to this platform, the newest first; with `reference`, only the one asked for by it. */
+  sellers(options?: { reference?: string }): Promise<{ sellers: ConnectedSeller[] }>;
+  /** `GET /v1/sellers/:seller`: one of them, whether it can be paid and what it still lacks. */
+  connectedSeller(seller: string): Promise<ConnectedSeller>;
+  /** `DELETE /v1/sellers/:seller`: ends the connection. */
+  disconnectSeller(seller: string): Promise<void>;
 }
 
 export interface OnoratApiOptions {
@@ -66,6 +115,11 @@ export interface OnoratApiOptions {
   url: string;
   /** The app's key, `qk_live_…` or `qk_test_…`: the side it works on. Kept by the app's server, never sent to a browser. */
   key: string;
+  /**
+   * A connected seller (`sel_…`) every call is made for, on a platform: its customers, its links and its invoices, as this app sells them. The calls about the platform's own sellers
+   * (`sellers`, `connectSeller`…) are the platform's whichever is named here.
+   */
+  seller?: string;
   /** How long a call may take before it is given up; ten seconds where not said. */
   timeoutMs?: number;
   /** In place of the platform's `fetch`, for a test. */
@@ -81,7 +135,7 @@ export function onoratApi(options: OnoratApiOptions): OnoratApi {
   async function send(method: string, path: string, body?: unknown): Promise<Response> {
     const answer = await call(base + path, {
       method, redirect: 'follow', signal: AbortSignal.timeout(options.timeoutMs ?? 10_000),
-      headers: { authorization: `Bearer ${options.key}`, accept: 'application/json', ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+      headers: { authorization: `Bearer ${options.key}`, accept: 'application/json', ...(options.seller ? { [SELLER_HEADER]: options.seller } : {}), ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     if (answer.ok) return answer;
@@ -121,5 +175,17 @@ export function onoratApi(options: OnoratApiOptions): OnoratApi {
     grant: async (ref, input) => { await send('PUT', `${customer(ref)}/grant`, input); },
     revokeGrant: async ref => { await send('DELETE', `${customer(ref)}/grant`); },
     createLink: input => json('POST', '/v1/links', input),
+    links: o => {
+      const q = new URLSearchParams({ ...(o?.reference ? { reference: o.reference } : {}), ...(o?.limit ? { limit: String(o.limit) } : {}), ...(o?.offset ? { offset: String(o.offset) } : {}) }).toString();
+      return json('GET', `/v1/links${q ? `?${q}` : ''}`);
+    },
+    link: link => json('GET', `/v1/links/${encodeURIComponent(link)}`),
+    closeLink: link => json('POST', `/v1/links/${encodeURIComponent(link)}/close`, {}),
+    refundLink: (link, input) => json('POST', `/v1/links/${encodeURIComponent(link)}/refund`, input),
+    connectSeller: input => json('POST', '/v1/sellers/connect', input),
+    confirmSeller: input => json('POST', '/v1/sellers/confirm', input),
+    sellers: o => json('GET', `/v1/sellers${o?.reference ? `?${new URLSearchParams({ reference: o.reference })}` : ''}`),
+    connectedSeller: seller => json('GET', `/v1/sellers/${encodeURIComponent(seller)}`),
+    disconnectSeller: async seller => { await send('DELETE', `/v1/sellers/${encodeURIComponent(seller)}`); },
   };
 }

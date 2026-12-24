@@ -1,6 +1,6 @@
 {
   "name": "@omn-edge/onorat-client",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "license": "MIT",
   "type": "module",
   "description": "What an app installs to sell through Onorat: one method for each call of the app API, the types of what it answers, and the check of an event's signature. For Node, with nothing else installed.",
@@ -8,14 +8,29 @@
     "type": "git",
     "url": "git+https://github.com/OMN-Edge/onorat-client.git"
   },
-  "keywords": ["onorat", "billing", "invoices", "subscriptions", "webhooks"],
+  "keywords": [
+    "onorat",
+    "billing",
+    "invoices",
+    "subscriptions",
+    "webhooks"
+  ],
   "sideEffects": false,
-  "engines": { "node": ">=22" },
-  "exports": {
-    ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" }
+  "engines": {
+    "node": ">=22"
   },
-  "files": ["dist"],
-  "publishConfig": { "access": "public" },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "build": "rm -rf dist && tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",

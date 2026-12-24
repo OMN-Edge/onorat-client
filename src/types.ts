@@ -168,3 +168,20 @@ export interface Company {
 
 /** The languages an invoice's labels can be written in. */
 export type InvoiceLanguage = 'ro' | 'en' | 'fr' | 'de';
+
+/** What a connected seller still lacks before it can be paid. */
+export type SellerLacks = 'seller_details' | 'payment_provider';
+/** A business that approved a platform, as the platform sees it. */
+export interface ConnectedSeller {
+  /** What the platform names it by in every call for it (`sel_…`). */
+  id: string;
+  /** What the platform called it when it asked: its own id of the seller, and its name there. */
+  reference: string; name: string;
+  /** The legal entity's name, as its invoices say it; null until its details are saved. */
+  company: string | null;
+  connected_at: string;
+  /** Whether it can be paid now, and what is missing where it cannot. */
+  ready: boolean; missing: SellerLacks[];
+  /** The seller's own page in Onorat, where its owner does what is missing. */
+  setup_url: string;
+}
