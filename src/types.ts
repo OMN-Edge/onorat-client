@@ -69,7 +69,7 @@ export interface Customer {
   has_details: boolean;
   /** The subscription's next payment as the payment provider counts it today (the price it was bought at, less a discount that still runs); null where there is none to come or it cannot be said. */
   next_payment: { minor: number; currency: string; at: string | null } | null;
-  /** There is a page at the payment provider where it changes its card or cancels (`portal`). */
+  /** There is a page at the payment provider where it changes its card (`portal`). */
   manageable: boolean;
   /** Its subscription is one the payment provider in use charges: a failed payment can be paid again (`retry`), and it can be changed (`change`). */
   payable: boolean;
@@ -130,9 +130,9 @@ export type ChangeOutcome = { changed: true } | { changed: false; confirm_url: s
 /** What charging a failed payment again came to. */
 export type RetryOutcome = { status: 'paid' } | { status: 'declined'; reason: string | null } | { status: 'confirm'; url: string } | { status: 'nothing' };
 
-/** Where on the provider's page the customer is sent. */
-export type PortalAction = 'overview' | 'cancel' | 'payment_method';
-export const PORTAL_ACTIONS: readonly PortalAction[] = ['overview', 'cancel', 'payment_method'];
+/** What the provider's page is opened for: a new card. A plan is stopped, and set to renew again, with `setRenewal`. */
+export type PortalAction = 'payment_method';
+export const PORTAL_ACTIONS: readonly PortalAction[] = ['payment_method'];
 
 /** One of the customer's invoices or credit notes, as its list shows it. */
 export interface Invoice {
