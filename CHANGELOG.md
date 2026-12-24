@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0
+
+A purchase is paid on Onorat's own checkout page, and `openCheckout(url)` from `@omn-edge/onorat-client/checkout` opens it over your app's page, in the browser. Where it cannot be shown there, the browser goes to the page itself.
+
+Nothing in the server's part changed. `checkout` no longer needs the billing details saved first: the page asks for them. An Onorat older than this answers its payment provider's page, which `openCheckout` leads to as a page.
+
 ## 0.3.0
 
 `setRenewal(ref, false)` stops a plan at the end of what is paid, and `setRenewal(ref, true)` renews it again. `deleteCustomer(ref)` is for a person who deletes their account in your app: their plan ends, their card and billing details are deleted, their invoices stay.
