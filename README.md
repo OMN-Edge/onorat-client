@@ -2,14 +2,14 @@
 
 What an app installs to sell through Onorat, which takes the payment through the seller's own payment provider, makes the invoice and tells the app what happened. The package has one method for each call of Onorat's app API, the types of what it answers, and the check of an event's signature.
 
-It runs on the app's server, in Node 22 or later, and installs nothing else. It is not for a browser, since the key it carries must stay on the server.
+It runs on the app's server, in Node 22 or later, and installs nothing else. The key it carries must stay on the server; one part, `@omn-edge/onorat-client/checkout`, is for the browser and holds no key.
 
 ## Install
 
 Each release carries the package as a file, installed from its address:
 
 ```
-npm install https://github.com/OMN-Edge/onorat-client/releases/download/v0.1.0/omn-edge-onorat-client-0.1.0.tgz
+npm install https://github.com/OMN-Edge/onorat-client/releases/download/v0.4.0/omn-edge-onorat-client-0.4.0.tgz
 ```
 
 ## Send a buyer to pay
@@ -25,7 +25,7 @@ const list = await onorat.prices();
 const plan = list?.prices.find(p => p.product === 'plus' && p.period === 'month');
 if (!plan) throw new Error('the plan is not on sale');
 
-// `user_1042` is the app's own id for the person. The details are what the invoice needs, saved before the first purchase.
+// `user_1042` is the app's own id for the person. The details are what the invoice needs: saved where the app has them, asked for by the checkout page where it does not.
 await onorat.saveDetails('user_1042', {
   email: 'ioana@example.test',
   details: { name: 'Ioana Exemplu', country: 'RO', county: 'CJ', city: 'Cluj-Napoca', address: 'Strada Exemplu 1' },
@@ -42,6 +42,24 @@ try {
 ```
 
 A call that gets no answer in ten seconds is given up (`timeoutMs` changes that) and throws what the network threw. An address that is not https is refused before the key is sent, except on `localhost`.
+
+## Open the checkout over your own page
+
+`url` leads to Onorat's checkout page. In the browser, the same page can open over yours:
+
+```ts
+import { openCheckout } from '@omn-edge/onorat-client/checkout';
+
+const { url } = await (await fetch('/buy', { method: 'POST' })).json(); // your server, which calls `checkout`
+openCheckout(url, {
+  onDone: back => location.assign(back), // paid: your return address, with ?onorat=done&bought=…
+  onLeft: () => {},                      // closed without paying
+});
+```
+
+Onorat allows it on one site, that of the return address saved on the app's page. If your site sends a `Content-Security-Policy`, its `frame-src` must name your Onorat; if it sends a `Permissions-Policy`, `payment` and `publickey-credentials-get` must allow it, and your payment provider's site, for Apple Pay and Google Pay. Where the page cannot be shown over yours, the browser goes to it instead.
+
+`onDone` is for the screen. That a purchase was paid is told to your server, as below.
 
 ## Hear what happened
 
@@ -91,6 +109,7 @@ Nothing is connected until the code is confirmed. Take `reference` from your own
 | `onoratApi({ url, key })` | The calls: `prices`, `seller`, `rate`, `customer`, `details`, `saveDetails`, `checkoutPreview`, `checkout`, `changePreview`, `change`, `retry`, `portal`, `withdrawal`, `requestWithdrawal`, `endSubscription`, `setRenewal`, `deleteCustomer`, `invoices`, `invoicePdf`, `grant`, `revokeGrant`, `createLink`, `links`, `link`, `closeLink`, `refundLink`, `connectSeller`, `confirmSeller`, `sellers`, `connectedSeller`, `disconnectSeller` |
 | `BillingError` | What a refused call throws |
 | `verifyEvent`, `verifySignature`, `signEvent`, `SIGNATURE_HEADER`, `TOLERANCE_S` | An event's signature |
+| `openCheckout` (from `@omn-edge/onorat-client/checkout`) | Onorat's checkout page over the app's own, in the browser |
 | Types | `Customer`, `Subscription`, `Price`, `PriceList`, `Invoice`, `ConnectedSeller`, `BillingEvent` and the rest of what crosses the wire |
 
 The guide, the reference of every call and an OpenAPI file are at `/docs` on an Onorat. Amounts are integers in the minor unit of their currency (4900 is 49,00 lei).
