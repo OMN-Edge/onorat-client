@@ -34,6 +34,16 @@ describe('the app API over HTTP', () => {
     expect(seen[0]!.body).toEqual({ price: 'price-1', email: 'ioana@example.test' });
   });
 
+  it('stops a plan, renews it again, and deletes a customer', async () => {
+    const { api, seen } = onorat(200, { deleted: true, invoices_kept: 2 });
+    await api.setRenewal('user/10 42', false);
+    await api.setRenewal('user_1042', true);
+    expect(await api.deleteCustomer('user/10 42')).toEqual({ deleted: true, invoices_kept: 2 });
+    expect(seen.map(s => [s.method, s.url.replace('https://onorat.example.test', ''), s.body])).toEqual([
+      ['PUT', '/v1/customers/user%2F10%2042/subscription/renewal', { renews: false }], ['PUT', '/v1/customers/user_1042/subscription/renewal', { renews: true }], ['DELETE', '/v1/customers/user%2F10%2042', undefined],
+    ]);
+  });
+
   it('gives a refusal with Onorat’s status, words and code, and says something of an answer that is not JSON', async () => {
     await expect(onorat(409, { error: 'the billing details are needed first', code: 'billing_details_required' }).api.checkout('u', { price: 'p', email: 'ioana@example.test' }))
       .rejects.toMatchObject({ name: 'BillingError', status: 409, message: 'the billing details are needed first', body: { code: 'billing_details_required' } });

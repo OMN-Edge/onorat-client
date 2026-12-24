@@ -88,7 +88,7 @@ Nothing is connected until the code is confirmed. Take `reference` from your own
 
 | Part | What it does |
 |---|---|
-| `onoratApi({ url, key })` | The calls: `prices`, `seller`, `rate`, `customer`, `details`, `saveDetails`, `checkoutPreview`, `checkout`, `changePreview`, `change`, `retry`, `portal`, `withdrawal`, `requestWithdrawal`, `endSubscription`, `invoices`, `invoicePdf`, `grant`, `revokeGrant`, `createLink`, `links`, `link`, `closeLink`, `refundLink`, `connectSeller`, `confirmSeller`, `sellers`, `connectedSeller`, `disconnectSeller` |
+| `onoratApi({ url, key })` | The calls: `prices`, `seller`, `rate`, `customer`, `details`, `saveDetails`, `checkoutPreview`, `checkout`, `changePreview`, `change`, `retry`, `portal`, `withdrawal`, `requestWithdrawal`, `endSubscription`, `setRenewal`, `deleteCustomer`, `invoices`, `invoicePdf`, `grant`, `revokeGrant`, `createLink`, `links`, `link`, `closeLink`, `refundLink`, `connectSeller`, `confirmSeller`, `sellers`, `connectedSeller`, `disconnectSeller` |
 | `BillingError` | What a refused call throws |
 | `verifyEvent`, `verifySignature`, `signEvent`, `SIGNATURE_HEADER`, `TOLERANCE_S` | An event's signature |
 | Types | `Customer`, `Subscription`, `Price`, `PriceList`, `Invoice`, `ConnectedSeller`, `BillingEvent` and the rest of what crosses the wire |

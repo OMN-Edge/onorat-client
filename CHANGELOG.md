@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0
+
+`setRenewal(ref, false)` stops a plan at the end of what is paid, and `setRenewal(ref, true)` renews it again. `deleteCustomer(ref)` is for a person who deletes their account in your app: their plan ends, their card and billing details are deleted, their invoices stay.
+
+Changed: `portal` opens the page for a new card alone, so `PortalAction` is `'payment_method'`. `'cancel'` and `'overview'` led to no page; use `setRenewal`.
+
 ## 0.2.0
 
 For a platform, an app that sells for other businesses: `connectSeller`, `confirmSeller`, `sellers`, `connectedSeller` and `disconnectSeller`; `onoratApi({ seller })`, which makes every call for one connected seller; the events `seller.ready` and `seller.disconnected`; and `seller` on an event about a connected seller's sale.

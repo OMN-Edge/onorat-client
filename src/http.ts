@@ -1,4 +1,4 @@
-import type { BillingDetails, ChangeOutcome, ChangePreview, CheckoutInput, CheckoutPreview, Company, ConnectedSeller, Customer, Invoice, InvoiceLanguage, Page, PortalAction, PriceList, RetryOutcome, WithdrawalStanding } from './types.js';
+import type { BillingDetails, ChangeOutcome, ChangePreview, CheckoutInput, CheckoutPreview, Company, ConnectedSeller, Customer, Invoice, InvoiceLanguage, Page, PortalAction, PriceList, RetryOutcome, Subscription, WithdrawalStanding } from './types.js';
 
 /** A call Onorat refused: its status and its answer (`error` says why in words, `code` is a fixed word an app can decide by, where there is one). */
 export class BillingError extends Error {
@@ -64,6 +64,10 @@ export interface OnoratApi {
   retry(ref: string): Promise<RetryOutcome>;
   /** `POST /v1/customers/:ref/portal`. */
   portal(ref: string, action: PortalAction): Promise<{ url: string }>;
+  /** `PUT /v1/customers/:ref/subscription/renewal`: `false` stops the plan at the end of what is paid (one whose payment is owed is not charged again); `true` sets it to renew again, until it has ended. Answers the subscription as it is then. */
+  setRenewal(ref: string, renews: boolean): Promise<Subscription>;
+  /** `DELETE /v1/customers/:ref`: your app no longer has this person. Their plan ends now, their card and billing details are deleted, their invoices stay. The reference is not used again. Refused (`withdrawal_open`) while a withdrawal waits for the seller. */
+  deleteCustomer(ref: string): Promise<{ deleted: true; invoices_kept: number }>;
   /** `GET /v1/customers/:ref/withdrawal`. */
   withdrawal(ref: string): Promise<WithdrawalStanding>;
   /** `POST /v1/customers/:ref/withdrawal`: asks to withdraw from the purchase. */
@@ -161,6 +165,8 @@ export function onoratApi(options: OnoratApiOptions): OnoratApi {
     change: (ref, input) => json('POST', `${customer(ref)}/change`, input),
     retry: ref => json('POST', `${customer(ref)}/retry`, {}),
     portal: (ref, action) => json('POST', `${customer(ref)}/portal`, { action }),
+    setRenewal: (ref, renews) => json('PUT', `${customer(ref)}/subscription/renewal`, { renews }),
+    deleteCustomer: ref => json('DELETE', customer(ref)),
     withdrawal: ref => json('GET', `${customer(ref)}/withdrawal`),
     requestWithdrawal: async ref => { await send('POST', `${customer(ref)}/withdrawal`, {}); },
     endSubscription: async ref => (await json<{ ended: boolean }>('POST', `${customer(ref)}/subscription/end`, {})).ended === true,
