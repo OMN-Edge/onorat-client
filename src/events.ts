@@ -36,6 +36,8 @@ export type BillingEvent =
   | Envelope<'link.paid', { link: string; reference: string | null; payment: string; amount_minor: number; currency: string }>
   /** The payment of a link this app made was paid back, in whole or in part: `refunded_minor` in all so far, of `paid_minor` paid. */
   | Envelope<'link.refunded', { link: string; reference: string | null; refunded_minor: number; paid_minor: number; currency: string }>
+  /** The seller closed a link this app made, so nobody can pay it any more; not sent for one the app closed itself. A payment begun before may still arrive: `link.paid` follows then. */
+  | Envelope<'link.closed', { link: string; reference: string | null }>
   /** The seller decided a withdrawal: paid back this much. */
   | Envelope<'withdrawal.decided', { customer: string; refunded_minor: number; currency: string }>
   /** To a platform: a connected seller that could not be paid can be now (its details are saved and a payment provider is connected). */

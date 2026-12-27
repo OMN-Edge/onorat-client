@@ -9,7 +9,7 @@ It runs on the app's server, in Node 22 or later, and installs nothing else. The
 Each release carries the package as a file, installed from its address:
 
 ```
-npm install https://github.com/OMN-Edge/onorat-client/releases/download/v0.4.0/omn-edge-onorat-client-0.4.0.tgz
+npm install https://github.com/OMN-Edge/onorat-client/releases/download/v0.5.0/omn-edge-onorat-client-0.5.0.tgz
 ```
 
 ## Send a buyer to pay
@@ -100,7 +100,7 @@ const link = await forShop.createLink({ title: 'Deposit', amount: '100,00', refe
 await forShop.refundLink(link.id, { key: 'cancel-118' });
 ```
 
-Nothing is connected until the code is confirmed. Take `reference` from your own session, never from the address the owner came back to. An event about a seller's sale names it in `event.seller`; `link.paid` says a link was paid, by your own `reference`.
+Nothing is connected until the code is confirmed. Take `reference` from your own session, never from the address the owner came back to. An event about a seller's sale names it in `event.seller`; `link.paid` says a link was paid, by your own `reference`, and `link.closed` that its seller closed it.
 
 ## What is in it
 
