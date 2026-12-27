@@ -4,7 +4,11 @@
 
 The event `link.closed`: the seller closed a payment link your app made, so nobody can pay it any more. It is not sent for a link your app closed itself. A payment begun before the link was closed may still arrive, and `link.paid` follows then.
 
-An app that already makes links is sent this event from now on, whichever version it has. Nothing an app used before changed.
+An app that already makes links is sent this event from now on, whichever version it has.
+
+An app may sell in several currencies. `prices({ currency: 'EUR' })` lists the prices in one; without it the list is in the app's own currency, as before, or in the next it sells in where nothing is sold in that one any more: `currency` says which. `currencies` on the list says what the app sells in, and `currency` on a customer what its running subscription is paid in: a change to a price in another currency is refused with the code `other_currency`.
+
+Nothing an app used before changed. A test of yours that writes a `PriceList` or a `Customer` by hand adds the new field for TypeScript.
 
 ## 0.4.0
 

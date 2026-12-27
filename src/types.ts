@@ -29,8 +29,16 @@ export interface ProductPlaces {
   shown: boolean;
 }
 
-/** Every price on sale, all in one currency (null while the amounts cannot be read: a page then shows no amount rather than a guess). `prices()` is null where selling is off. */
-export interface PriceList { currency: string | null; prices: Price[] }
+/**
+ * The prices on sale in one currency: the one asked for, or the app's own where none was (`currency` is null while the amounts cannot be read: a page then shows no amount rather than a
+ * guess). `prices()` is null where selling is off.
+ */
+export interface PriceList {
+  currency: string | null;
+  /** The currencies the app sells in now, its own first. A page that lets a buyer choose offers these, and asks for the prices in the one chosen. */
+  currencies: string[];
+  prices: Price[];
+}
 
 /** A customer's subscription, as Onorat holds it. Nothing here is a card or a payment provider's id. */
 export interface Subscription {
@@ -69,6 +77,8 @@ export interface Customer {
   has_details: boolean;
   /** The subscription's next payment as the payment provider counts it today (the price it was bought at, less a discount that still runs); null where there is none to come or it cannot be said. */
   next_payment: { minor: number; currency: string; at: string | null } | null;
+  /** What its running subscription is paid in: it stays so, and changes only to a price in this currency. Null where it has none, or one given without a payment. */
+  currency: string | null;
   /** There is a page at the payment provider where it changes its card (`portal`). */
   manageable: boolean;
   /** Its subscription is one the payment provider in use charges: a failed payment can be paid again (`retry`), and it can be changed (`change`). */

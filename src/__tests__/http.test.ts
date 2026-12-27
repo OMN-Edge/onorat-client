@@ -34,6 +34,13 @@ describe('the app API over HTTP', () => {
     expect(seen[0]!.body).toEqual({ price: 'price-1', email: 'ioana@example.test' });
   });
 
+  it('asks for the prices in the app’s own currency, or in the one named', async () => {
+    const { api, seen } = onorat(200, { currency: 'EUR', currencies: ['RON', 'EUR'], prices: [] });
+    await api.prices();
+    expect((await api.prices({ currency: 'EUR' }))?.currencies).toEqual(['RON', 'EUR']);
+    expect(seen.map(s => s.url.replace('https://onorat.example.test', ''))).toEqual(['/v1/prices', '/v1/prices?currency=EUR']);
+  });
+
   it('stops a plan, renews it again, and deletes a customer', async () => {
     const { api, seen } = onorat(200, { deleted: true, invoices_kept: 2 });
     await api.setRenewal('user/10 42', false);

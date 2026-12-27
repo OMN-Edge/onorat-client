@@ -24,6 +24,7 @@ const onorat = onoratApi({ url: process.env.ONORAT_URL!, key: process.env.ONORAT
 const list = await onorat.prices();
 const plan = list?.prices.find(p => p.product === 'plus' && p.period === 'month');
 if (!plan) throw new Error('the plan is not on sale');
+// Sold in more than one currency? `list.currencies` names them, and `onorat.prices({ currency: 'EUR' })` lists the prices in another.
 
 // `user_1042` is the app's own id for the person. The details are what the invoice needs: saved where the app has them, asked for by the checkout page where it does not.
 await onorat.saveDetails('user_1042', {
