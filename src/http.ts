@@ -40,8 +40,8 @@ export interface NewPaymentLink {
  * carries the key; a refusal is a `BillingError` with Onorat's status and body; a call that gets no answer in time throws what the network threw.
  */
 export interface OnoratApi {
-  /** `GET /v1/prices`: the products on sale with their prices; null where selling is off. */
-  prices(): Promise<PriceList | null>;
+  /** `GET /v1/prices`: the products on sale with their prices, in the app's own currency or in the one asked for; null where selling is off. */
+  prices(options?: { currency?: string }): Promise<PriceList | null>;
   /** `GET /v1/seller`: who sells, as the invoices name it; null where none is saved. */
   seller(): Promise<Company | null>;
   /** `GET /v1/rates/:currency`: lei for one unit of a currency, the National Bank of Romania's latest. */
@@ -153,7 +153,7 @@ export function onoratApi(options: OnoratApiOptions): OnoratApi {
     return (answer.status === 204 ? null : await answer.json()) as T;
   };
   return {
-    prices: () => json('GET', '/v1/prices'),
+    prices: options => json('GET', `/v1/prices${options?.currency ? `?currency=${encodeURIComponent(options.currency)}` : ''}`),
     seller: () => json('GET', '/v1/seller'),
     rate: async currency => (await json<{ rate: number }>('GET', `/v1/rates/${encodeURIComponent(currency)}`)).rate,
     customer: (ref, o) => json('GET', `${customer(ref)}${o?.refresh ? '?refresh=true' : ''}`),
