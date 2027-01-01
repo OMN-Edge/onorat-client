@@ -58,6 +58,8 @@ openCheckout(url, {
 });
 ```
 
+The panel takes the colour of Onorat's page, light or dark as the device is set. `background: '#1b1b1f'` among the options is the colour shown until the page is there, where yours is another than white or near black.
+
 Onorat allows it on one site, that of the return address saved on the app's page. If your site sends a `Content-Security-Policy`, its `frame-src` must name your Onorat; if it sends a `Permissions-Policy`, `payment` and `publickey-credentials-get` must allow it, and your payment provider's site, for Apple Pay and Google Pay. Where the page cannot be shown over yours, the browser goes to it instead.
 
 `onDone` is for the screen. That a purchase was paid is told to your server, as below.

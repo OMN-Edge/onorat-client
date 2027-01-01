@@ -25,13 +25,20 @@ describe('the checkout opened over the app’s page', () => {
   const win = () => made.find(e => e.tag === 'iframe' && !made.some(d => d.removed && d.children.includes(e)))!;
   const dialogs = () => made.filter(e => e.tag === 'dialog' && !e.removed);
   let target: EventTarget;
+  /** Whether the device is set to dark. */
+  let dark = false;
   const says = (data: unknown, over: { origin?: string; source?: unknown } = {}) => target.dispatchEvent(Object.assign(new Event('message'), { data, origin: over.origin ?? ONORAT, source: 'source' in over ? over.source : win().contentWindow }));
   beforeEach(() => {
     vi.useFakeTimers();
     made = []; went = []; root = new El('html'); target = new EventTarget();
     vi.stubGlobal('document', { documentElement: root, body: new El('body'), createElement: (t: string) => { const e = new El(t); made.push(e); return e; } });
     vi.stubGlobal('location', { origin: 'https://app.example.test', href: 'https://app.example.test/plans', assign: (u: string) => { went.push(u); } });
-    vi.stubGlobal('matchMedia', () => Object.assign(new EventTarget(), { matches: false }));
+    dark = false;
+    vi.stubGlobal('matchMedia', (q: string) => Object.assign(new EventTarget(), { matches: q.includes('dark') && dark }));
+    // As a browser reads a colour back: in numbers, for the ones written here.
+    const read: Record<string, string> = { '#fff': 'rgb(255, 255, 255)', '#1d2021': 'rgb(29, 32, 33)', '#1b1b1f': 'rgb(27, 27, 31)' };
+    vi.stubGlobal('getComputedStyle', (e: El) => ({ backgroundColor: read[e.style.set.background!] ?? e.style.set.background }));
+    vi.stubGlobal('CSS', { supports: (_: string, v: string) => v in read || v.startsWith('oklch(') });
     vi.stubGlobal('addEventListener', target.addEventListener.bind(target));
     vi.stubGlobal('removeEventListener', target.removeEventListener.bind(target));
   });
@@ -51,6 +58,41 @@ describe('the checkout opened over the app’s page', () => {
     expect(onDone).toHaveBeenCalledWith('https://app.example.test/cont?onorat=done&bought=plus');
     expect(dialogs()).toHaveLength(0);
     expect(root.style.overflow).toBe('');
+  });
+
+  const colours = () => { const cross = made.filter(e => e.tag === 'button').at(-1)!; return [win().style.set.background, cross.style.set.background, cross.style.set.color]; };
+
+  it('starts in the device’s own light or dark, and takes the page’s colour each time the page says one', () => {
+    openCheckout(URL_);
+    expect(colours()).toEqual(['#fff', '#fff', '#111']);
+    dark = true;
+    openCheckout(URL_);
+    expect(colours()).toEqual(['#1d2021', '#1d2021', '#fff']);
+    says({ onorat: 'checkout', type: 'ready', ground: 'rgb(40, 37, 35)' });
+    expect(colours()).toEqual(['rgb(40, 37, 35)', 'rgb(40, 37, 35)', '#fff']);
+    // A pale page on a dark device: the cross is dark on it.
+    says({ onorat: 'checkout', type: 'ready', ground: 'rgb(250, 247, 240)' });
+    expect(colours()).toEqual(['rgb(250, 247, 240)', 'rgb(250, 247, 240)', '#111']);
+  });
+
+  it('paints nothing but a plain colour the page says, and keeps the one it has where an older page says none', () => {
+    openCheckout(URL_);
+    for (const ground of ['url(https://other.example.test/x.png)', 'rgba(0, 0, 0, 0)', 'red; position: fixed', 7, undefined]) {
+      says({ onorat: 'checkout', type: 'ready', ground });
+      expect(colours()[0]).toBe('#fff');
+    }
+    says({ onorat: 'checkout', type: 'ready', ground: 'rgb(0, 0, 0)' }, { origin: 'https://other.example.test' });
+    expect(colours()[0]).toBe('#fff');
+  });
+
+  it('starts with the app’s own colour where one is given, and with the device’s where it is no colour', () => {
+    openCheckout(URL_, { background: '#1b1b1f' });
+    expect(colours()).toEqual(['#1b1b1f', '#1b1b1f', '#fff']);
+    openCheckout(URL_, { background: 'notacolour' });
+    expect(colours()).toEqual(['#fff', '#fff', '#111']);
+    // Read back in no numbers of red, green and blue: the cross goes by the device.
+    openCheckout(URL_, { background: 'oklch(0.2 0 0)' });
+    expect(colours()).toEqual(['oklch(0.2 0 0)', 'oklch(0.2 0 0)', '#111']);
   });
 
   it('listens to its own frame and to Onorat alone, and leads nowhere but the app’s own site', () => {

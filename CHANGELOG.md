@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.0
+
+The checkout opened over your page (`openCheckout`) no longer shows white behind a dark page. The panel and the button that closes it start white, or near black where the device is set to dark, and take the colour of Onorat's page once it is there. `background` says another colour to start with, such as your own page's.
+
+An Onorat older than this does not say its page's colour: the one the panel started with stays.
+
+A customer with a running plan who buys something sold once may be offered, on Onorat's page, the card their plan is paid with. Your app calls `checkout` as before and is told of the payment as before.
+
 ## 0.5.0
 
 The event `link.closed`: the seller closed a payment link your app made, so nobody can pay it any more. It is not sent for a link your app closed itself. A payment begun before the link was closed may still arrive, and `link.paid` follows then.
