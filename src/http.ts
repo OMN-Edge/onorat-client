@@ -1,4 +1,4 @@
-import type { BillingDetails, ChangeOutcome, ChangePreview, CheckoutInput, CheckoutPreview, Company, ConnectedSeller, Customer, Invoice, InvoiceLanguage, Page, PortalAction, PriceList, RetryOutcome, Subscription, WithdrawalStanding, PurchaseUse, WithdrawalPageInput } from './types.js';
+import type { BillingDetails, ChangeOutcome, ChangePreview, CheckoutInput, CheckoutPreview, Company, ConnectedSeller, Customer, Invoice, InvoiceLanguage, Page, PortalAction, PriceList, RetryOutcome, Subscription, WithdrawalStanding, PurchaseUse, UseBill, UseInput, UseLine, WithdrawalPageInput } from './types.js';
 
 /** A call Onorat refused: its status and its answer (`error` says why in words, `code` is a fixed word an app can decide by, where there is one). */
 export class BillingError extends Error {
@@ -56,6 +56,15 @@ export interface OnoratApi {
   checkoutPreview(ref: string, input: { price: string; code?: string }): Promise<CheckoutPreview>;
   /** `POST /v1/customers/:ref/checkout`: where to send the person to pay. */
   checkout(ref: string, input: CheckoutInput): Promise<{ url: string }>;
+  /**
+   * `PUT /v1/customers/:ref/use`: what a customer used in a month of a plan billed by use. Another list (another `key`) takes the place of the one before, until the month is settled
+   * (409, `month_settled`). Send it once the month is over, or before its end where nothing more will be used.
+   */
+  sendUse(ref: string, input: UseInput): Promise<UseBill>;
+  /** `POST /v1/customers/:ref/use/preview`: the month that runs (or waits to be charged) as it stands, or what these lines would make of it. Nothing is kept. */
+  previewUse(ref: string, input?: { lines?: UseLine[] }): Promise<UseBill>;
+  /** `POST /v1/customers/:ref/use/page`: Onorat's page where the buyer agrees to a month that came to more than their ceiling, or to another ceiling, for an hour. A higher sum counts once they confirm it from the mail Onorat sends to the address the plan was bought with. Open it with `openUse`, or send the browser there. */
+  usePage(ref: string, input?: { language?: string }): Promise<{ url: string }>;
   /** `POST /v1/customers/:ref/change/preview`. */
   changePreview(ref: string, input: { price: string; at: number }): Promise<ChangePreview>;
   /** `POST /v1/customers/:ref/change`. */
@@ -168,6 +177,9 @@ export function onoratApi(options: OnoratApiOptions): OnoratApi {
     saveDetails: async (ref, input) => { await send('PUT', `${customer(ref)}/details`, input); },
     checkoutPreview: (ref, input) => json('POST', `${customer(ref)}/checkout/preview`, input),
     checkout: (ref, input) => json('POST', `${customer(ref)}/checkout`, input),
+    sendUse: (ref, input) => json('PUT', `${customer(ref)}/use`, input),
+    previewUse: (ref, input) => json('POST', `${customer(ref)}/use/preview`, input ?? {}),
+    usePage: (ref, input) => json('POST', `${customer(ref)}/use/page`, input ?? {}),
     changePreview: (ref, input) => json('POST', `${customer(ref)}/change/preview`, input),
     change: (ref, input) => json('POST', `${customer(ref)}/change`, input),
     retry: ref => json('POST', `${customer(ref)}/retry`, {}),

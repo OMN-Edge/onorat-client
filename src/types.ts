@@ -18,6 +18,18 @@ export interface Price {
   amount: number | null;
   /** The product's places, where the seller sells only so many (every price of the product shares them); null where there is no limit. */
   places: ProductPlaces | null;
+  /** Who alone may buy the product: people, or companies; null for anyone. */
+  buyers: 'people' | 'companies' | null;
+  /** A plan billed by use: its own price is nothing, and each month is paid once it is over, for what your app says was used (`sendUse`). Its checkout takes `ceiling_minor`. */
+  by_use: boolean;
+}
+
+/** What a plan billed by use counts, with the price of one a month, as your pricing page may show it. It is not bought by itself. */
+export interface UseItem {
+  /** The key it was given in Onorat, which `sendUse` names it by. */
+  product: string;
+  name: string;
+  unit_minor: number;
 }
 
 /** How many times a limited product may still be bought. `left` counts out what was sold and what open payment pages hold, so it may go up again; once `sold_out` it does not, unless the seller adds places. */
@@ -38,6 +50,8 @@ export interface PriceList {
   /** The currencies the app sells in now, its own first. A page that lets a buyer choose offers these, and asks for the prices in the one chosen. */
   currencies: string[];
   prices: Price[];
+  /** What its plans billed by use count, in the same currency; empty where it has none. */
+  items: UseItem[];
 }
 
 /** A customer's subscription, as Onorat holds it. Nothing here is a card or a payment provider's id. */
@@ -149,6 +163,34 @@ export interface CheckoutInput {
   name?: string;
   /** The purchase is of the highest of the app's plans, so a code that makes it free forever leaves nothing a later change could charge for (no card is asked). */
   top?: boolean;
+  /** Of a plan billed by use, and asked for there: the most one month may come to, in the minor unit. The buyer reads it on Onorat's page and agrees to it. */
+  ceiling_minor?: number;
+}
+
+/** So many of one thing used in a month. Whole numbers; the price is Onorat's. */
+export interface UseLine { product: string; quantity: number }
+export interface UseInput {
+  /** Your own name for this list. Sent again with it, the same list is kept once; another list under it is refused (`use_key_reused`), and so is one another list took the place of since (`use_replaced`). */
+  key: string;
+  /** The month it is for, by its end: the subscription's `current_period_end`, or `period_end` of the event `use.needed`. */
+  period_end: string;
+  /** All that was used in the month. An empty list says nothing was, and the month is not charged. */
+  lines: UseLine[];
+}
+/** A month of a plan billed by use, as it stands. */
+export interface UseBill {
+  period: { from: string; to: string };
+  currency: string;
+  /** What was used, priced. `period` on a line that is of an earlier month, which was too small to be charged by itself. */
+  lines: Array<UseLine & { name: string; unit_minor: number; total_minor: number; period?: { from: string; to: string } }>;
+  total_minor: number;
+  /** The most a month may come to, as the buyer agreed. */
+  ceiling_minor: number;
+  /**
+   * `none`: no list was kept for it. `ready`: kept, and charged once the month is over. `over_ceiling`: it comes to more than the buyer agreed to, so it is not charged until they agree
+   * (`usePage`). `settled`: charged, or nothing to charge, and no other list is taken.
+   */
+  state: 'none' | 'ready' | 'over_ceiling' | 'settled';
 }
 
 /** What the checkout page shows before the person pays. */

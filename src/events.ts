@@ -48,6 +48,10 @@ export type BillingEvent =
    * where the law gives one (`given`, `digital`, `goods`, `dated`, `health`, `late`).
    */
   | Envelope<'withdrawal.decided', { customer: string; payment: string | null; bought: Bought | null; name: string; refunded_minor: number | null; currency: string | null; reason: string | null }>
+  /** A month of a plan billed by use is over and no list was sent for it: send it with `sendUse`. Nothing is charged until then. */
+  | Envelope<'use.needed', { customer: string; plan: string; period_from: string; period_end: string }>
+  /** The month came to more than the buyer agreed to, and is not charged. Ask them on Onorat's page (`usePage`), or send another list. */
+  | Envelope<'use.over_ceiling', { customer: string; plan: string; period_end: string; total_minor: number; ceiling_minor: number; currency: string }>
   /** To a platform: a connected seller that could not be paid can be now (its details are saved and a payment provider is connected). */
   | Envelope<'seller.ready', { reference: string }>
   /** To a platform: the seller stopped it. Calls that name the seller are refused from then on. */
