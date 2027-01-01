@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.9.0
+
+A plan billed by use: the buyer gives a card and agrees to the most a month may come to, pays nothing that day, and is charged after each month for what your app says was used. `checkout` takes `ceiling_minor` for such a plan. `sendUse(ref, { key, period_end, lines })` says what was used, by product and quantity; the prices are Onorat's. `previewUse(ref)` answers what the month comes to so far. Sent again with the same key, a list is kept once.
+
+Two events: `use.needed`, when a month is over and no list was sent for it, and `use.over_ceiling`, when it came to more than the buyer agreed to. `usePage(ref)` answers the address of a page where they agree to it, and `openUse(url)` from `@omn-edge/onorat-client/checkout` opens it over your own. A higher sum counts once the buyer confirms it from a mail. Another plan is sold to the same customer once this one has ended (`use_unsettled`).
+
+`prices` says who may buy each product (`buyers`), which plans are billed by use (`by_use`), and what those count, with the price of one (`items`).
+
+Your app need not read any of it where it sells no such plan. A test of yours that writes a `Price` or a `PriceList` by hand adds the new fields for TypeScript.
+
 ## 0.8.0
 
 Onorat takes the whole withdrawal step, for a plan and for a thing bought once. `withdrawalPage(ref)` answers the address of a page where one customer withdraws, good for an hour, and `openWithdrawal(url)` from `@omn-edge/onorat-client/checkout` opens it over your own. The buyer confirms their name, the purchase and where the confirmation goes; Onorat mails it, ends a plan, and tells your app and the seller.

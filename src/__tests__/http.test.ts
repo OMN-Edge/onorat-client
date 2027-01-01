@@ -62,6 +62,18 @@ describe('the app API over HTTP', () => {
     ]);
   });
 
+  it('sends what was used in a month, asks what it comes to, and for the page to agree on', async () => {
+    const { api, seen } = onorat(200, { url: 'https://onorat.example.test/checkout/app_1/use?w=x' });
+    const input = { key: 'use-2027-02', period_end: '2027-02-15T10:00:00.000Z', lines: [{ product: 'small_site', quantity: 3 }] };
+    await api.sendUse('user/10 42', input);
+    await api.previewUse('user_1042');
+    await api.previewUse('user_1042', { lines: input.lines });
+    expect((await api.usePage('user_1042', { language: 'ro' })).url).toContain('/use?w=x');
+    expect(seen.map(s => [s.method, s.url.replace('https://onorat.example.test', ''), s.body])).toEqual([
+      ['PUT', '/v1/customers/user%2F10%2042/use', input], ['POST', '/v1/customers/user_1042/use/preview', {}], ['POST', '/v1/customers/user_1042/use/preview', { lines: input.lines }], ['POST', '/v1/customers/user_1042/use/page', { language: 'ro' }],
+    ]);
+  });
+
   it('gives a refusal with Onorat’s status, words and code, and says something of an answer that is not JSON', async () => {
     await expect(onorat(409, { error: 'the billing details are needed first', code: 'billing_details_required' }).api.checkout('u', { price: 'p', email: 'ioana@example.test' }))
       .rejects.toMatchObject({ name: 'BillingError', status: 409, message: 'the billing details are needed first', body: { code: 'billing_details_required' } });
