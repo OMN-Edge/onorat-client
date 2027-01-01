@@ -114,6 +114,8 @@ export interface CheckoutInput {
   /** Who is buying, as far as the provider's page needs it: the address and the language of its words. */
   email: string;
   language?: string | null;
+  /** The buyer's name, where your app knows it: what the form on Onorat's page starts with, for them to change. Not used where their billing details are held. */
+  name?: string;
   /** The purchase is of the highest of the app's plans, so a code that makes it free forever leaves nothing a later change could charge for (no card is asked). */
   top?: boolean;
 }

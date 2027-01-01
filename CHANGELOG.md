@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.0
+
+`checkout` takes an optional `name`: the buyer's name as your app knows it, which the form on Onorat's page starts with. They can change it, and it is not used where their billing details are held already.
+
+An Onorat older than this leaves it out.
+
 ## 0.6.0
 
 The checkout opened over your page (`openCheckout`) no longer shows white behind a dark page. The panel and the button that closes it start white, or near black where the device is set to dark, and take the colour of Onorat's page once it is there. `background` says another colour to start with, such as your own page's.
