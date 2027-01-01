@@ -12,6 +12,8 @@ export interface CheckoutOptions {
   onDone?(url: string): void;
   /** Closed without paying: the buyer's word for it, or the Escape key. The same purchase asked for again has the same page. */
   onLeft?(): void;
+  /** The colour shown until the page is there, as CSS writes one: the app's own, for no flash of another. Left out, white, or near black where the device is set to dark. The page then says its own. */
+  background?: string;
 }
 export interface OpenCheckout {
   /** Takes the page away, as the buyer's own closing does; `onLeft` is not called. */
@@ -41,16 +43,25 @@ export function openCheckout(url: string, options: CheckoutOptions = {}): OpenCh
   // Set one by one, which a policy without 'unsafe-inline' allows; no stylesheet is needed.
   const style = (el: HTMLElement, rules: Record<string, string>) => { for (const [name, value] of Object.entries(rules)) el.style.setProperty(name, value); };
   style(dialog, { position: 'fixed', inset: '0', width: '100%', height: '100%', 'max-width': '100%', 'max-height': '100%', margin: '0', padding: '0', border: '0', background: 'rgba(0, 0, 0, .55)', overflow: 'hidden' });
-  style(cross, { position: 'absolute', width: '44px', height: '44px', border: '0', 'border-radius': '50%', background: '#fff', color: '#111', font: '24px/1 system-ui, sans-serif', cursor: 'pointer', 'z-index': '1' });
+  style(cross, { position: 'absolute', width: '44px', height: '44px', border: '0', 'border-radius': '50%', font: '24px/1 system-ui, sans-serif', cursor: 'pointer', 'z-index': '1' });
   const narrow = matchMedia('(max-width: 720px)');
   /** The whole screen on a phone, under the button that closes it; a window in the middle on a wider one. */
   const lay = () => {
     style(cross, narrow.matches ? { top: '8px', left: 'calc(100% - 52px)' } : { top: '24px', left: 'calc(50% + min(520px, 50% - 64px) + 10px)' });
     style(frame, narrow.matches
-    ? { position: 'absolute', left: '0', top: '60px', width: '100%', height: 'calc(100% - 60px)', transform: 'none', border: '0', 'border-radius': '12px 12px 0 0', background: '#fff' }
-    : { position: 'absolute', left: '50%', top: '50%', width: 'min(1040px, calc(100% - 128px))', height: 'min(860px, calc(100% - 48px))', transform: 'translate(-50%, -50%)', border: '0', 'border-radius': '12px', background: '#fff' });
+    ? { position: 'absolute', left: '0', top: '60px', width: '100%', height: 'calc(100% - 60px)', transform: 'none', border: '0', 'border-radius': '12px 12px 0 0' }
+    : { position: 'absolute', left: '50%', top: '50%', width: 'min(1040px, calc(100% - 128px))', height: 'min(860px, calc(100% - 48px))', transform: 'translate(-50%, -50%)', border: '0', 'border-radius': '12px' });
   };
   lay();
+  const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+  /** The panel and its button in one colour, with the cross readable on it. */
+  const paint = (ground: string) => {
+    style(frame, { background: ground });
+    // As the browser reads it, whatever way it was written; one it writes in no numbers of red, green and blue goes by the device's setting.
+    const rgb = /^rgba?\(([\d.]+)[, ]+([\d.]+)[, ]+([\d.]+)/.exec(getComputedStyle(frame).backgroundColor);
+    const pale = rgb ? Number(rgb[1]) * 0.299 + Number(rgb[2]) * 0.587 + Number(rgb[3]) * 0.114 > 140 : !dark;
+    style(cross, { background: ground, color: pale ? '#111' : '#fff', 'box-shadow': pale ? 'none' : '0 0 0 1px rgba(255, 255, 255, .3)' });
+  };
   dialog.setAttribute('aria-label', TITLE[language] ?? TITLE.en!);
   cross.type = 'button';
   cross.textContent = '×';
@@ -81,9 +92,14 @@ export function openCheckout(url: string, options: CheckoutOptions = {}): OpenCh
   const heard = (event: MessageEvent) => {
     // From this frame and from Onorat, or it is not listened to.
     if (event.source !== frame.contentWindow || event.origin !== page.origin) return;
-    const said = event.data as { onorat?: unknown; type?: unknown; url?: unknown } | null;
+    const said = event.data as { onorat?: unknown; type?: unknown; url?: unknown; ground?: unknown } | null;
     if (!said || said.onorat !== 'checkout') return;
-    if (said.type === 'ready') { ready = true; return; }
+    if (said.type === 'ready') {
+      ready = true;
+      // The page's own ground, from each page shown there: a plain colour and nothing else, and never one seen through.
+      if (typeof said.ground === 'string' && /^rgb\(\d{1,3}, \d{1,3}, \d{1,3}\)$/.test(said.ground)) paint(said.ground);
+      return;
+    }
     if (said.type === 'left' || said.type === 'close') { left(); return; }
     if ((said.type !== 'done' && said.type !== 'go') || typeof said.url !== 'string') return;
     const to = new URL(said.url, location.href);
@@ -107,6 +123,9 @@ export function openCheckout(url: string, options: CheckoutOptions = {}): OpenCh
   const slow = setTimeout(toThePage, READY_MS);
   dialog.append(cross, frame);
   document.body.append(dialog);
+  // A colour the browser does not know changes nothing, so the first is there under it.
+  paint(dark ? '#1d2021' : '#fff');
+  if (options.background && CSS.supports('color', options.background)) paint(options.background);
   document.documentElement.style.overflow = 'hidden';
   dialog.showModal();
   current = handle;
