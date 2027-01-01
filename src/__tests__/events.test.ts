@@ -2,7 +2,7 @@ import { createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { signEvent, verifyEvent, type BillingEvent } from '../index.js';
 
-const event: BillingEvent = { id: 'evt-1', type: 'withdrawal.decided', at: '2026-12-06T10:00:00.000Z', data: { customer: 'cust-7', refunded_minor: 1234, currency: 'EUR' } };
+const event: BillingEvent = { id: 'evt-1', type: 'withdrawal.decided', at: '2026-12-06T10:00:00.000Z', data: { customer: 'cust-7', payment: 'pay-3', bought: { kind: 'addon', addon: 'pages', quantity: 1 }, name: '100 pages', refunded_minor: 1234, currency: 'EUR', reason: null } };
 const body = JSON.stringify(event);
 const now = Date.parse('2026-12-06T10:00:30.000Z');
 

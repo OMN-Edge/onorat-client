@@ -5,6 +5,8 @@
  * leads to; it is shown in a frame, which Onorat allows on one site only: the one of the app's return address, saved on its page at Onorat. Anywhere it cannot be framed (another
  * site, a policy of the app's that does not allow it, an app with no return address saved), the browser goes to the page itself, so a buyer can always pay.
  *
+ * `openWithdrawal(url)` opens the page to withdraw on the same way, with the address `withdrawalPage` answered.
+ *
  * What it tells is for the screen alone. A purchase is known by Onorat's event or by asking `customer(ref, { refresh: true })` on the server.
  */
 export interface CheckoutOptions {
@@ -13,6 +15,14 @@ export interface CheckoutOptions {
   /** Closed without paying: the buyer's word for it, or the Escape key. The same purchase asked for again has the same page. */
   onLeft?(): void;
   /** The colour shown until the page is there, as CSS writes one: the app's own, for no flash of another. Left out, white, or near black where the device is set to dark. The page then says its own. */
+  background?: string;
+}
+export interface WithdrawalOptions {
+  /** The buyer withdrew. The page stays, with its confirmation, until they close it. */
+  onDone?(): void;
+  /** Closed by the buyer, whether they withdrew or not. */
+  onLeft?(): void;
+  /** As for the checkout. */
   background?: string;
 }
 export interface OpenCheckout {
@@ -25,12 +35,17 @@ const READY_MS = 15_000;
 const LOADED_MS = 1_000;
 const CLOSE: Record<string, string> = { ro: 'Închide', en: 'Close', fr: 'Fermer', de: 'Schließen' };
 const TITLE: Record<string, string> = { ro: 'Plată', en: 'Payment', fr: 'Paiement', de: 'Zahlung' };
+const WITHDRAW_TITLE: Record<string, string> = { ro: 'Retragere din contract', en: 'Withdrawing from a contract', fr: 'Se rétracter d’un contrat', de: 'Vertrag widerrufen' };
 
 let current: OpenCheckout | null = null;
 
-export function openCheckout(url: string, options: CheckoutOptions = {}): OpenCheckout {
+export const openCheckout = (url: string, options: CheckoutOptions = {}): OpenCheckout => openPage(url, TITLE, options);
+export const openWithdrawal = (url: string, options: WithdrawalOptions = {}): OpenCheckout =>
+  openPage(url, WITHDRAW_TITLE, { ...(options.onLeft ? { onLeft: () => options.onLeft!() } : {}), ...(options.background ? { background: options.background } : {}) }, () => options.onDone?.());
+
+function openPage(url: string, titles: Record<string, string>, options: CheckoutOptions, onWithdrawn?: () => void): OpenCheckout {
   const page = new URL(url);
-  if (page.protocol !== 'https:' && !(page.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(page.hostname))) throw new Error('the checkout’s address must be https');
+  if (page.protocol !== 'https:' && !(page.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(page.hostname))) throw new Error('the page’s address must be https');
   // One at a time: a button pressed twice opens one page.
   current?.close();
   const inFrame = new URL(page);
@@ -62,11 +77,11 @@ export function openCheckout(url: string, options: CheckoutOptions = {}): OpenCh
     const pale = rgb ? Number(rgb[1]) * 0.299 + Number(rgb[2]) * 0.587 + Number(rgb[3]) * 0.114 > 140 : !dark;
     style(cross, { background: ground, color: pale ? '#111' : '#fff', 'box-shadow': pale ? 'none' : '0 0 0 1px rgba(255, 255, 255, .3)' });
   };
-  dialog.setAttribute('aria-label', TITLE[language] ?? TITLE.en!);
+  dialog.setAttribute('aria-label', titles[language] ?? titles.en!);
   cross.type = 'button';
   cross.textContent = '×';
   cross.setAttribute('aria-label', CLOSE[language] ?? CLOSE.en!);
-  frame.title = TITLE[language] ?? TITLE.en!;
+  frame.title = titles[language] ?? titles.en!;
   // Apple Pay, Google Pay and the bank's own confirmation work in a frame only where it is allowed them.
   frame.allow = 'payment *; publickey-credentials-get *';
   frame.src = inFrame.href;
@@ -101,6 +116,7 @@ export function openCheckout(url: string, options: CheckoutOptions = {}): OpenCh
       return;
     }
     if (said.type === 'left' || said.type === 'close') { left(); return; }
+    if (said.type === 'withdrawn') { onWithdrawn?.(); return; }
     if ((said.type !== 'done' && said.type !== 'go') || typeof said.url !== 'string') return;
     const to = new URL(said.url, location.href);
     if (said.type === 'go') {

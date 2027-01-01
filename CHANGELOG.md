@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.8.0
+
+Onorat takes the whole withdrawal step, for a plan and for a thing bought once. `withdrawalPage(ref)` answers the address of a page where one customer withdraws, good for an hour, and `openWithdrawal(url)` from `@omn-edge/onorat-client/checkout` opens it over your own. The buyer confirms their name, the purchase and where the confirmation goes; Onorat mails it, ends a plan, and tells your app and the seller.
+
+`sayUsed(ref, payment, { used, total })` says how much of a thing bought once was used, and so does `used` on `withdrawalPage`. The seller pays back for the rest, and one used whole is not withdrawn from any more. Once the buyer withdrew, only a lower use is taken.
+
+The event `withdrawal.requested`: what was withdrawn from and when. Take back then what was bought once. `withdrawal.decided` now comes for things bought once too, and names the purchase: `payment`, `bought`, `name`, and `reason` where the law gives no money back. Its `refunded_minor` and `currency` are null where the seller paid back at the payment provider and Onorat does not know the sum.
+
+`purchases` on a customer: what they bought once, each with its use and its withdrawal. A withdrawal's standing has `requested_at`, and so does the answer of `requestWithdrawal`.
+
+For TypeScript, `refunded_minor` and `currency` of `withdrawal.decided` may be null, and a test of yours that writes a `Customer`, a `WithdrawalStanding` or that event by hand adds the new fields.
+
 ## 0.7.0
 
 `checkout` takes an optional `name`: the buyer's name as your app knows it, which the form on Onorat's page starts with. They can change it, and it is not used where their billing details are held already.

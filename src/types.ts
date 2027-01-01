@@ -63,14 +63,45 @@ export interface Subscription {
   updated_at: string;
 }
 
-/** Whether the customer may withdraw from its purchase now (the EU's fourteen days), until when, and whether a request is open already. */
-export interface WithdrawalStanding { allowed: boolean; until: string | null; requested: boolean }
+/** Whether the customer may withdraw from a purchase now (the EU's fourteen days), until when, whether a request is open already, and when that one was made (ISO). */
+export interface WithdrawalStanding { allowed: boolean; until: string | null; requested: boolean; requested_at: string | null }
+
+/** How much of a thing bought once was used, in whatever the app counts it in: 40 of 100 pages. Whole numbers, `used` at most `total`. */
+export interface PurchaseUse { used: number; total: number }
+
+/** A thing the customer bought once, for as long as a withdrawal from it may matter (about two months). */
+export interface OncePurchase {
+  /** Onorat's reference for the payment, as `payment.succeeded` named it. */
+  payment: string;
+  /** What was bought, by the app's own name; null where the app's catalog has it no more. */
+  addon: string | null;
+  /** What was bought, as the buyer read it. */
+  name: string;
+  /** When (ISO). */
+  bought_at: string;
+  paid_minor: number;
+  currency: string;
+  /** What the app last said of its use (`sayUsed`); null where it said nothing. */
+  used: PurchaseUse | null;
+  /** One used whole is not withdrawn from any more. */
+  withdrawal: WithdrawalStanding;
+}
+
+export interface WithdrawalPageInput {
+  /** How much of each thing bought once was used until now: the same as `sayUsed` for each, before the page is made. */
+  used?: Array<PurchaseUse & { payment: string }>;
+  /** The page's language (`ro`, `en`, `fr`, `de`); left out, the browser's. */
+  language?: string;
+}
 
 /** What the app knows of one of its customers (`GET /v1/customers/:ref`). */
 export interface Customer {
   ref: string;
   subscription: Subscription | null;
+  /** From its plan. */
   withdrawal: WithdrawalStanding;
+  /** What it bought once, the newest first, each with its own withdrawal. */
+  purchases: OncePurchase[];
   /** When its first payment was made (ISO), where the invoices say. */
   first_payment: string | null;
   /** Onorat holds its billing details (an invoice needs them before a purchase). */

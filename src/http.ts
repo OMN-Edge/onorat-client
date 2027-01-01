@@ -1,4 +1,4 @@
-import type { BillingDetails, ChangeOutcome, ChangePreview, CheckoutInput, CheckoutPreview, Company, ConnectedSeller, Customer, Invoice, InvoiceLanguage, Page, PortalAction, PriceList, RetryOutcome, Subscription, WithdrawalStanding } from './types.js';
+import type { BillingDetails, ChangeOutcome, ChangePreview, CheckoutInput, CheckoutPreview, Company, ConnectedSeller, Customer, Invoice, InvoiceLanguage, Page, PortalAction, PriceList, RetryOutcome, Subscription, WithdrawalStanding, PurchaseUse, WithdrawalPageInput } from './types.js';
 
 /** A call Onorat refused: its status and its answer (`error` says why in words, `code` is a fixed word an app can decide by, where there is one). */
 export class BillingError extends Error {
@@ -70,8 +70,15 @@ export interface OnoratApi {
   deleteCustomer(ref: string): Promise<{ deleted: true; invoices_kept: number }>;
   /** `GET /v1/customers/:ref/withdrawal`. */
   withdrawal(ref: string): Promise<WithdrawalStanding>;
-  /** `POST /v1/customers/:ref/withdrawal`: asks to withdraw from the purchase. */
-  requestWithdrawal(ref: string): Promise<void>;
+  /**
+   * `POST /v1/customers/:ref/withdrawal/page`: Onorat's page to withdraw on, for one customer, for an hour. Open it over your own with `openWithdrawal`, or send the browser there. Ask for it when the
+   * person you have signed in presses your button: whoever has the address can withdraw for them.
+   */
+  withdrawalPage(ref: string, input?: WithdrawalPageInput): Promise<{ url: string }>;
+  /** `PUT /v1/customers/:ref/purchases/:payment/used`: how much of a thing bought once was used. Said again, the newest stands; the seller pays back for the rest. Once the buyer withdrew, only a lower use is taken (409, `already_withdrawn`), since they were shown what they get back. */
+  sayUsed(ref: string, payment: string, use: PurchaseUse): Promise<void>;
+  /** `POST /v1/customers/:ref/withdrawal`: withdraws from the plan, where your app has a page of its own for it and mails the receipt itself. */
+  requestWithdrawal(ref: string): Promise<{ requested_at: string }>;
   /** `POST /v1/customers/:ref/subscription/end`: whether the subscription an open withdrawal is from was ended now. */
   endSubscription(ref: string): Promise<boolean>;
   /** `GET /v1/customers/:ref/invoices`. */
@@ -168,7 +175,9 @@ export function onoratApi(options: OnoratApiOptions): OnoratApi {
     setRenewal: (ref, renews) => json('PUT', `${customer(ref)}/subscription/renewal`, { renews }),
     deleteCustomer: ref => json('DELETE', customer(ref)),
     withdrawal: ref => json('GET', `${customer(ref)}/withdrawal`),
-    requestWithdrawal: async ref => { await send('POST', `${customer(ref)}/withdrawal`, {}); },
+    withdrawalPage: (ref, input) => json('POST', `${customer(ref)}/withdrawal/page`, input ?? {}),
+    sayUsed: async (ref, payment, use) => { await send('PUT', `${customer(ref)}/purchases/${encodeURIComponent(payment)}/used`, use); },
+    requestWithdrawal: async ref => { const { requested_at } = await json<{ requested_at: string }>('POST', `${customer(ref)}/withdrawal`, {}); return { requested_at }; },
     endSubscription: async ref => (await json<{ ended: boolean }>('POST', `${customer(ref)}/subscription/end`, {})).ended === true,
     invoices: (ref, page) => json('GET', `${customer(ref)}/invoices?limit=${page?.limit ?? 20}&offset=${page?.offset ?? 0}`),
     invoicePdf: async (ref, id, written) => {

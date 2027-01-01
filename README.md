@@ -64,6 +64,21 @@ Onorat allows it on one site, that of the return address saved on the app's page
 
 `onDone` is for the screen. That a purchase was paid is told to your server, as below.
 
+## Let a buyer withdraw
+
+A person who bought online may withdraw for fourteen days, online and without a reason. Show them a button named as the law names it ("Retrageți-vă din contract aici", "Withdraw from contract here") while `customer(ref)` says `allowed` for their plan or for one of their `purchases`, and open Onorat's page for it:
+
+```ts
+// On your server, for the person who is signed in:
+const { url } = await onorat.withdrawalPage('user_1042', { used: [{ payment: 'pay_…', used: 40, total: 100 }] });
+
+// In the browser:
+import { openWithdrawal } from '@omn-edge/onorat-client/checkout';
+openWithdrawal(url, { onLeft: () => location.reload() });
+```
+
+Onorat shows what can be withdrawn from, mails the buyer the confirmation, ends a plan and tells the seller, who pays back. `withdrawal.requested` tells your app: take back then what was left of a thing bought once. Say how much was used before the buyer withdraws (`used`, or `sayUsed` at any time): what they were shown stands after that, and only a lower use is taken. Where you had said nothing, say it then.
+
 ## Hear what happened
 
 Onorat posts each event to the address saved on the app's page, signed with the app's signing secret. The signature is over the body exactly as it came, so it is checked before the body is parsed.
@@ -109,10 +124,11 @@ Nothing is connected until the code is confirmed. Take `reference` from your own
 
 | Part | What it does |
 |---|---|
-| `onoratApi({ url, key })` | The calls: `prices`, `seller`, `rate`, `customer`, `details`, `saveDetails`, `checkoutPreview`, `checkout`, `changePreview`, `change`, `retry`, `portal`, `withdrawal`, `requestWithdrawal`, `endSubscription`, `setRenewal`, `deleteCustomer`, `invoices`, `invoicePdf`, `grant`, `revokeGrant`, `createLink`, `links`, `link`, `closeLink`, `refundLink`, `connectSeller`, `confirmSeller`, `sellers`, `connectedSeller`, `disconnectSeller` |
+| `onoratApi({ url, key })` | The calls: `prices`, `seller`, `rate`, `customer`, `details`, `saveDetails`, `checkoutPreview`, `checkout`, `changePreview`, `change`, `retry`, `portal`, `withdrawal`, `withdrawalPage`, `sayUsed`, `requestWithdrawal`, `endSubscription`, `setRenewal`, `deleteCustomer`, `invoices`, `invoicePdf`, `grant`, `revokeGrant`, `createLink`, `links`, `link`, `closeLink`, `refundLink`, `connectSeller`, `confirmSeller`, `sellers`, `connectedSeller`, `disconnectSeller` |
 | `BillingError` | What a refused call throws |
 | `verifyEvent`, `verifySignature`, `signEvent`, `SIGNATURE_HEADER`, `TOLERANCE_S` | An event's signature |
 | `openCheckout` (from `@omn-edge/onorat-client/checkout`) | Onorat's checkout page over the app's own, in the browser |
+| `openWithdrawal` (from the same place) | The page to withdraw on, the same way |
 | Types | `Customer`, `Subscription`, `Price`, `PriceList`, `Invoice`, `ConnectedSeller`, `BillingEvent` and the rest of what crosses the wire |
 
 The guide, the reference of every call and an OpenAPI file are at `/docs` on an Onorat. Amounts are integers in the minor unit of their currency (4900 is 49,00 lei).
