@@ -51,6 +51,17 @@ describe('the app API over HTTP', () => {
     ]);
   });
 
+  it('asks for the page to withdraw on, and says how much of a purchase was used', async () => {
+    const { api, seen } = onorat(200, { url: 'https://onorat.example.test/checkout/app_1/withdraw?w=x' });
+    expect((await api.withdrawalPage('user/10 42', { used: [{ payment: 'pay_1', used: 40, total: 100 }], language: 'ro' })).url).toContain('/withdraw?w=x');
+    await api.withdrawalPage('user_1042');
+    await api.sayUsed('user_1042', 'pay/1', { used: 55, total: 100 });
+    expect(seen.map(s => [s.method, s.url.replace('https://onorat.example.test', ''), s.body])).toEqual([
+      ['POST', '/v1/customers/user%2F10%2042/withdrawal/page', { used: [{ payment: 'pay_1', used: 40, total: 100 }], language: 'ro' }], ['POST', '/v1/customers/user_1042/withdrawal/page', {}],
+      ['PUT', '/v1/customers/user_1042/purchases/pay%2F1/used', { used: 55, total: 100 }],
+    ]);
+  });
+
   it('gives a refusal with Onorat’s status, words and code, and says something of an answer that is not JSON', async () => {
     await expect(onorat(409, { error: 'the billing details are needed first', code: 'billing_details_required' }).api.checkout('u', { price: 'p', email: 'ioana@example.test' }))
       .rejects.toMatchObject({ name: 'BillingError', status: 409, message: 'the billing details are needed first', body: { code: 'billing_details_required' } });

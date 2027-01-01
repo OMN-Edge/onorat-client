@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { openCheckout } from '../checkout.js';
+import { openCheckout, openWithdrawal } from '../checkout.js';
 
 /** The page opened over the app's own, against a stand-in for the few parts of a browser it uses. The same code runs in a real Chrome in Onorat's own checks. Invented addresses. */
 const ONORAT = 'https://onorat.example.test';
@@ -44,6 +44,21 @@ describe('the checkout opened over the app’s page', () => {
   });
   // The page still open is closed, so the next test starts with none.
   afterEach(() => { vi.runOnlyPendingTimers(); for (const d of dialogs()) d.dispatchEvent(new Event('cancel', { cancelable: true })); vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+  it('opens the page to withdraw on the same way, says when the buyer withdrew and leaves its confirmation there until they close it', () => {
+    const onDone = vi.fn(), onLeft = vi.fn();
+    openWithdrawal(`${ONORAT}/checkout/app_1/withdraw?w=v1.a.b.c`, { onDone, onLeft });
+    expect(win().src).toBe(`${ONORAT}/checkout/app_1/withdraw?w=v1.a.b.c&in=overlay`);
+    expect(win().title).toBe('Retragere din contract');
+    says({ onorat: 'checkout', type: 'ready' });
+    says({ onorat: 'checkout', type: 'withdrawn' }, { origin: 'https://evil.example.test' });
+    expect(onDone).not.toHaveBeenCalled();
+    says({ onorat: 'checkout', type: 'withdrawn' });
+    expect([onDone.mock.calls.length, onLeft.mock.calls.length, dialogs().length]).toEqual([1, 0, 1]);
+    says({ onorat: 'checkout', type: 'left' });
+    expect([onDone.mock.calls.length, onLeft.mock.calls.length, dialogs().length]).toEqual([1, 1, 0]);
+    expect(went).toEqual([]);
+  });
 
   it('shows the page in a frame that may take payments, and tells the app it was paid', () => {
     const onDone = vi.fn();

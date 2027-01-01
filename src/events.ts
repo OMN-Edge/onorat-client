@@ -38,8 +38,16 @@ export type BillingEvent =
   | Envelope<'link.refunded', { link: string; reference: string | null; refunded_minor: number; paid_minor: number; currency: string }>
   /** The seller closed a link this app made, so nobody can pay it any more; not sent for one the app closed itself. A payment begun before may still arrive: `link.paid` follows then. */
   | Envelope<'link.closed', { link: string; reference: string | null }>
-  /** The seller decided a withdrawal: paid back this much. */
-  | Envelope<'withdrawal.decided', { customer: string; refunded_minor: number; currency: string }>
+  /**
+   * The customer withdrew from a purchase, on Onorat's page or through the app. A plan ends by itself; what was bought once is the app's to take back. `payment` is the thing bought once as
+   * `payment.succeeded` named it, null for a plan. `bought` is null where the app's catalog has it no more; `name` is what the buyer read.
+   */
+  | Envelope<'withdrawal.requested', { customer: string; payment: string | null; bought: Bought | null; name: string; requested_at: string }>
+  /**
+   * The seller decided a withdrawal: paid back this much (null where the payment was paid back at the provider and Onorat does not know the sum). `reason`: why nothing was paid back,
+   * where the law gives one (`given`, `digital`, `goods`, `dated`, `health`, `late`).
+   */
+  | Envelope<'withdrawal.decided', { customer: string; payment: string | null; bought: Bought | null; name: string; refunded_minor: number | null; currency: string | null; reason: string | null }>
   /** To a platform: a connected seller that could not be paid can be now (its details are saved and a payment provider is connected). */
   | Envelope<'seller.ready', { reference: string }>
   /** To a platform: the seller stopped it. Calls that name the seller are refused from then on. */
